@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+from functools import partial
 
 from PySide6.QtCore import QRectF, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import (QColor, QFont, QFontMetrics, QGuiApplication,
@@ -13,6 +14,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QCompleter, QFrame,
 from ..hauling import Hauling, HaulingMission, MissionBoard, Route
 from . import theme
 from .clear_button import add_clear_button
+from .row_list import RowList
 from .hauling_planner import PlannerPage
 
 WIDTH = 476
@@ -670,19 +672,8 @@ class HaulingPanel(QWidget):
         caps.addWidget(right)
         layout.addLayout(caps)
 
-        self.route_scroll = QScrollArea()
-        self.route_scroll.setWidgetResizable(True)
-        self.route_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.route_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.route_scroll.setStyleSheet(theme.qss(self._scroll_qss()))
-        self.route_host = QWidget()
-        self.route_host.setStyleSheet(theme.qss("background: transparent;"))
-        self.route_layout = QVBoxLayout(self.route_host)
-        self.route_layout.setContentsMargins(theme.px(0), theme.px(0), theme.px(4), theme.px(0))
-        self.route_layout.setSpacing(theme.px(0))
-        self.route_layout.addStretch(1)
-        self.route_scroll.setWidget(self.route_host)
+        self.route_scroll = RowList(theme.qss(self._scroll_qss()),
+                                    margins=(0, 0, theme.px(4), 0))
         layout.addWidget(self.route_scroll, 1)
         return page
 
@@ -744,19 +735,8 @@ class HaulingPanel(QWidget):
         caps.addWidget(right)
         layout.addLayout(caps)
 
-        self.contract_scroll = QScrollArea()
-        self.contract_scroll.setWidgetResizable(True)
-        self.contract_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self.contract_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.contract_scroll.setStyleSheet(theme.qss(self._scroll_qss()))
-        self.contract_host = QWidget()
-        self.contract_host.setStyleSheet(theme.qss("background: transparent;"))
-        self.contract_layout = QVBoxLayout(self.contract_host)
-        self.contract_layout.setContentsMargins(theme.px(0), theme.px(0), theme.px(4), theme.px(0))
-        self.contract_layout.setSpacing(theme.px(0))
-        self.contract_layout.addStretch(1)
-        self.contract_scroll.setWidget(self.contract_host)
+        self.contract_scroll = RowList(theme.qss(self._scroll_qss()),
+                                    margins=(0, 0, theme.px(4), 0))
         layout.addWidget(self.contract_scroll, 1)
         return page
 
@@ -1046,18 +1026,9 @@ class HaulingPanel(QWidget):
         self._update_footer()
 
     # ------------------------------------------------------------------
-    @staticmethod
-    def _clear(layout: QVBoxLayout) -> None:
-        while layout.count() > 1:
-            item = layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-
     def _rebuild_route_list(self) -> None:
-        if not hasattr(self, "route_layout"):
+        if not hasattr(self, "route_scroll"):
             return
-        self._clear(self.route_layout)
         routes = list(self._routes)
         capacity = self._capacity
 
@@ -1101,19 +1072,18 @@ class HaulingPanel(QWidget):
                 text = "No runnable top routes right now. Press ↻ to refresh."
             else:
                 text = "No profitable routes for this commodity right now."
-            self.route_layout.insertWidget(0, self._empty_label(text))
+            self.route_scroll.set_message(self._empty_label(text))
         else:
             show_commodity = self._commodity_id == TOP_COMMODITY
-            for route in routes[:MAX_ROUTE_ROWS]:
-                self.route_layout.insertWidget(
-                    self.route_layout.count() - 1,
-                    _RouteRow(route, capacity, self._show_route_detail,
-                              show_commodity=show_commodity))
+            self.route_scroll.set_rows([
+                (theme.px(ROUTE_ROW),
+                 partial(_RouteRow, route, capacity, self._show_route_detail,
+                         show_commodity=show_commodity))
+                for route in routes[:MAX_ROUTE_ROWS]])
 
     def _rebuild_contract_list(self) -> None:
-        if not hasattr(self, "contract_layout"):
+        if not hasattr(self, "contract_scroll"):
             return
-        self._clear(self.contract_layout)
         missions = list(self._missions)
         if self._rank != "ALL":
             missions = [mission for mission in missions
@@ -1131,13 +1101,13 @@ class HaulingPanel(QWidget):
                 text = "No contract snapshot loaded."
             else:
                 text = "No contracts match these filters."
-            self.contract_layout.insertWidget(0, self._empty_label(text))
+            self.contract_scroll.set_message(self._empty_label(text))
         else:
-            for mission in missions:
-                self.contract_layout.insertWidget(
-                    self.contract_layout.count() - 1,
-                    _ContractRow(mission, self._capacity,
-                                 self._show_contract_detail))
+            self.contract_scroll.set_rows([
+                (theme.px(CONTRACT_ROW),
+                 partial(_ContractRow, mission, self._capacity,
+                         self._show_contract_detail))
+                for mission in missions])
 
     @staticmethod
     def _empty_label(text: str) -> QLabel:

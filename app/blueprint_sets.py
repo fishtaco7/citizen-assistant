@@ -302,11 +302,17 @@ class BlueprintSets:
                         guild_reputation=self._guild.get(name, ("", 0.0))[1])
                 for name, members in self._members.items()]
 
+    @staticmethod
+    def owned(unlocked: Iterable[str]) -> frozenset[str]:
+        """Prepare unlocked names once for many ``progress`` calls."""
+        return frozenset(_key(name) for name in unlocked)
+
     def progress(self, set_name: str,
                  unlocked: Iterable[str]) -> tuple[int, int]:
         """(how many of the set are unlocked, size of the set)."""
         members = self._members.get(set_name) or []
         if not members:
             return 0, 0
-        have = {_key(name) for name in unlocked}
+        have = (unlocked if isinstance(unlocked, frozenset)
+                else self.owned(unlocked))
         return sum(1 for member in members if _key(member) in have), len(members)

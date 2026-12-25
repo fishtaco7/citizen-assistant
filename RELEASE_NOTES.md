@@ -19,6 +19,11 @@ with the tools you actually use — no alt-tabbing, no second monitor.
 It only reads two things: Star Citizen's game log, and the little patch of screen
 you point it at. No memory reading, no injection, no fake inputs.
 
+## New in 1.11.2
+
+- **Faster lists:** BLUEPRINTS search, HAULING contracts and trade routes only
+  build the rows you can see, so they open and filter without a pause.
+
 ## New in 1.11.1
 
 - **Faster:** the scanner uses far less processor time for each read, and reads

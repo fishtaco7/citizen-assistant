@@ -1,6 +1,8 @@
 """BLUEPRINTS: search, then inspect a blueprint's source and crafting."""
 from __future__ import annotations
 
+from functools import partial
+
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import (QColor, QFont, QGuiApplication, QIntValidator,
                            QPalette, QPen)
@@ -10,6 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel,
 
 from . import theme
 from .clear_button import add_clear_button
+from .row_list import RowList
 from .. import blueprint_calc
 from ..blueprint_crafting import CraftingData
 from ..blueprint_sets import BlueprintSets
@@ -18,6 +21,8 @@ from ..blueprints import BlueprintTracker
 WIDTH = 540
 HEIGHT = 640
 MAX_ROWS = 250
+ROW_HEIGHT = 64
+POOL_ROW_HEIGHT = 62
 
 GREEN = QColor(94, 214, 138)
 AMBER = QColor(255, 176, 32)
@@ -28,18 +33,22 @@ def _key(value: object) -> str:
     return str(value or "").strip().casefold()
 
 
-def _scroll_area() -> QScrollArea:
-    area = QScrollArea()
-    area.setWidgetResizable(True)
-    area.setFrameShape(QFrame.Shape.NoFrame)
-    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    area.setStyleSheet(theme.qss(
+def _scroll_qss() -> str:
+    return theme.qss(
         "QScrollArea { background: transparent; border: none; }"
         "QScrollBar:vertical { background: transparent; width: 6px; }"
         "QScrollBar::handle:vertical { background: rgba(255,255,255,0.18);"
         "border-radius: 3px; }"
         "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical"
-        "{ height: 0; }"))
+        "{ height: 0; }")
+
+
+def _scroll_area() -> QScrollArea:
+    area = QScrollArea()
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    area.setStyleSheet(_scroll_qss())
     return area
 
 
@@ -57,7 +66,7 @@ class _Row(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(theme.qss(
             "background: rgba(255,255,255,0.03); border-radius: 7px;"))
-        self.setFixedHeight(theme.px(64))
+        self.setFixedHeight(theme.px(ROW_HEIGHT))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(f"{name}\n{where}\n{craft}\nClick for details")
 
@@ -117,7 +126,7 @@ class _PoolRow(QWidget):
         self.setStyleSheet(theme.qss(
             "background: rgba(79,209,224,0.07); border-radius: 7px;"
             "border: 1px solid rgba(79,209,224,0.20);"))
-        self.setFixedHeight(theme.px(62))
+        self.setFixedHeight(theme.px(POOL_ROW_HEIGHT))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(f"{title}\n{detail}\n{progress}\nClick to filter")
 
@@ -180,6 +189,10 @@ class BlueprintsPanel(QWidget):
         self._sets = sets
         self._crafting = crafting
         self._query = ""
+        # (key, name, where, craft, searchable text) for every blueprint,
+        # worked out once and reused until the unlocked list changes.
+        self._entries: list[tuple[str, str, str, str, str]] = []
+        self._entries_state: tuple | None = None
         self._drag_from = None
         self._detail_name = ""
         self._detail_materials: list[dict] = []
@@ -264,16 +277,9 @@ class BlueprintsPanel(QWidget):
         add_clear_button(self.search)
         layout.addWidget(self.search)
 
-        self.scroll = _scroll_area()
-        self.host = QWidget()
-        self.host.setStyleSheet(theme.qss("background: transparent;"))
-        self.list_layout = QVBoxLayout(self.host)
-        self.list_layout.setContentsMargins(theme.px(2), theme.px(2),
-                                            theme.px(2), theme.px(2))
-        self.list_layout.setSpacing(theme.px(3))
-        self.list_layout.addStretch(1)
-        self.scroll.setWidget(self.host)
-        layout.addWidget(self.scroll, 1)
+        self.list = RowList(_scroll_qss(), margins=(theme.px(2),) * 4,
+                            spacing=theme.px(3))
+        layout.addWidget(self.list, 1)
 
         self.footer = QLabel("")
         self.footer.setFont(theme.font(7, QFont.Weight.Medium, spacing=0.8))
@@ -433,29 +439,20 @@ class BlueprintsPanel(QWidget):
     # ------------------------------------------------------------------
     def _on_query(self, text: str) -> None:
         self._query = text
+        self.list.verticalScrollBar().setValue(0)
         self._rebuild()
-
-    def _clear_rows(self) -> None:
-        while self.list_layout.count() > 1:
-            item = self.list_layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
 
     def refresh(self) -> None:
         """Re-read the registry and generated data after an import."""
         self._rebuild()
 
-    def _rebuild(self) -> None:
-        self._clear_rows()
-        if not self._sets.loaded:
-            self._sets.load()
-        if not self._crafting.loaded:
-            self._crafting.load()
-
-        records = {_key(record.item_name): record
-                   for record in self._tracker.blueprints}
-        unlocked = [record.item_name for record in records.values()]
+    def _load_entries(self, records: dict, unlocked: frozenset[str]) -> None:
+        """Work out the text of every row, unless nothing changed."""
+        state = (tuple((key, record.first_seen_iso)
+                       for key, record in records.items()),
+                 self._sets.path, self._crafting.path)
+        if state == self._entries_state:
+            return
 
         names: dict[str, str] = {}
         for info in self._sets.catalogue():
@@ -467,12 +464,32 @@ class BlueprintsPanel(QWidget):
         for key, record in records.items():
             names.setdefault(key, record.item_name.strip())
 
+        self._entries = []
+        for key in sorted(names, key=str.casefold):
+            name = names[key]
+            where = self._where(name, unlocked, records.get(key))
+            craft = self._crafting.summary(name) or "No recipe data"
+            self._entries.append(
+                (key, name, where, craft, f"{name} {where} {craft}".casefold()))
+
         # The recipe dump also carries definitions that exist in the game files
         # but that no pool awards yet (P6-LR "Archangel" and friends). They stay
         # hidden unless the registry already has them, so the list never
         # promises a blueprint nobody can earn.
-        unreleased = sum(1 for blueprint in self._crafting.names()
-                         if _key(blueprint) not in names)
+        self._unreleased = sum(1 for blueprint in self._crafting.names()
+                               if _key(blueprint) not in names)
+        self._entries_state = state
+
+    def _rebuild(self) -> None:
+        if not self._sets.loaded:
+            self._sets.load()
+        if not self._crafting.loaded:
+            self._crafting.load()
+
+        records = {_key(record.item_name): record
+                   for record in self._tracker.blueprints}
+        unlocked = self._sets.owned(records)
+        self._load_entries(records, unlocked)
 
         needle = self._query.strip().casefold()
 
@@ -490,35 +507,33 @@ class BlueprintsPanel(QWidget):
                 pool_members.update(_key(member)
                                     for member in info.blueprints)
 
+        rows = []
         for info in pools[:4]:
             have, total = self._sets.progress(info.name, unlocked)
             title = info.name.rsplit(" · ", 1)[0]
             detail = " · ".join(bit for bit in
                                 (info.faction, info.rank, info.system) if bit)
             progress = f"{have} of {total} owned" if total else "Owned"
-            self.list_layout.insertWidget(
-                self.list_layout.count() - 1,
-                _PoolRow(title, detail, progress,
-                         lambda text: self.search.setText(text)))
+            rows.append((theme.px(POOL_ROW_HEIGHT),
+                         partial(_PoolRow, title, detail, progress,
+                                 self.search.setText)))
 
         shown = 0
-        for key in sorted(names, key=str.casefold):
-            name = names[key]
-            where = self._where(name, unlocked, records.get(key))
-            craft = self._crafting.summary(name) or "No recipe data"
-            if needle and key not in pool_members:
-                if needle not in f"{name} {where} {craft}".casefold():
-                    continue
+        for key, name, where, craft, searchable in self._entries:
+            if needle and key not in pool_members and needle not in searchable:
+                continue
             if shown >= MAX_ROWS:
                 break
-            self.list_layout.insertWidget(
-                self.list_layout.count() - 1,
-                _Row(name, where, craft, key in records, self._show_detail))
+            rows.append((theme.px(ROW_HEIGHT),
+                         partial(_Row, name, where, craft, key in records,
+                                 self._show_detail)))
             shown += 1
+        self.list.set_rows(rows)
 
-        total = len(names)
+        total = len(self._entries)
         self.status.setText(f"{len(records)} / {total} KNOWN")
-        extra = f" · {unreleased} unreleased hidden" if unreleased else ""
+        extra = (f" · {self._unreleased} unreleased hidden"
+                 if self._unreleased else "")
         if pools:
             extra += (f" · {len(pools)} mission"
                       f"{'s' if len(pools) > 1 else ''} matched")
@@ -561,7 +576,7 @@ class BlueprintsPanel(QWidget):
         layout.addWidget(text, 1)
         return row
 
-    def _ordered_sets(self, name: str, unlocked: list[str]) -> list[str]:
+    def _ordered_sets(self, name: str, unlocked: frozenset[str]) -> list[str]:
         """Mission pools for a blueprint, best first.
 
         A blueprint can sit in several pools. Prefer the one already part-owned,
@@ -582,7 +597,8 @@ class BlueprintsPanel(QWidget):
 
         return sorted(names, key=score)
 
-    def _fill_unlock(self, name: str, unlocked: list[str], record=None) -> None:
+    def _fill_unlock(self, name: str, unlocked: frozenset[str],
+                     record=None) -> None:
         """Mission, faction, rank and location for the detail header."""
         self._clear_unlock_rows()
         choices = self._ordered_sets(name, unlocked)
@@ -659,7 +675,7 @@ class BlueprintsPanel(QWidget):
         for label, value in rows:
             self.unlock_layout.addWidget(self._info_row(label, value))
 
-    def _where(self, name: str, unlocked: list[str], record=None) -> str:
+    def _where(self, name: str, unlocked: frozenset[str], record=None) -> str:
         choices = self._ordered_sets(name, unlocked)
         if choices:
             set_name = choices[0]
@@ -694,7 +710,7 @@ class BlueprintsPanel(QWidget):
 
         records = {_key(record.item_name): record
                    for record in self._tracker.blueprints}
-        unlocked = [record.item_name for record in records.values()]
+        unlocked = self._sets.owned(records)
         self._fill_unlock(name, unlocked, records.get(_key(name)))
 
         entry = self._crafting.get(name)
