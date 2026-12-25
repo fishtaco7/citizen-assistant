@@ -7,7 +7,8 @@ from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel,
                                QPushButton, QScrollArea, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from ..orefinder import Hotspot, Ore, LiveData
+from ..orefinder import (Hotspot, LiveData, Ore, nyx_grounds,
+                         nyx_regions)
 from . import theme
 
 WIDTH = 430
@@ -44,13 +45,19 @@ class _Fetch(QThread):
 
 
 class _OreRow(QWidget):
-    def __init__(self, ore: Ore, on_click, parent=None):
+    def __init__(self, ore: Ore, on_click, parent=None, nyx: bool = False):
         super().__init__(parent)
         self.ore = ore
+        # On the NYX I list the row shows that planet's ground and signature.
+        self._ground = next(iter(nyx_grounds(ore.name)), None) if nyx else None
         self._on_click = on_click
+        self._regions = ""
+        if self._ground is not None:
+            self._regions = ", ".join(dict.fromkeys(
+                region for region, _biome, _hubs in nyx_regions(ore.name)))
         self._hover = False
         self._active = False
-        self.setFixedHeight(theme.px(ROW_HEIGHT))
+        self.setFixedHeight(theme.px(ROW_HEIGHT + (15 if self._regions else 0)))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(f"{ore.category} deposit · {ore.hotspot_count} known hotspots")
 
@@ -97,10 +104,25 @@ class _OreRow(QWidget):
         p.setPen(theme.DIM)
         top = ore.top_hotspot
         sub = f"{top.name} · {top.abundance:g}%" if top else "no hotspot data"
+        signature = ore.signature
+        if self._ground is not None:
+            biomes = ", ".join(dict.fromkeys(
+                word.strip() for row in nyx_grounds(ore.name)
+                for word in row.biome.split(",") if word.strip()))
+            sub = (f"{biomes.capitalize()} · {self._ground.ground}" if biomes
+                   else self._ground.ground)
+            signature = self._ground.signature
         p.drawText(QRectF(12, 22, w - 150, 16), Qt.AlignmentFlag.AlignLeft
                    | Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(p.font()).elidedText(sub, Qt.TextElideMode.ElideRight,
                                                      w - 160))
+
+        if self._regions:
+            p.setPen(theme.ACCENT)
+            p.drawText(QRectF(12, 38, w - 24, 16), Qt.AlignmentFlag.AlignLeft
+                       | Qt.AlignmentFlag.AlignVCenter,
+                       QFontMetrics(p.font()).elidedText(
+                           self._regions, Qt.TextElideMode.ElideRight, w - 28))
 
         # Price + signature
         price = f"{ore.price:,}" if ore.price else "MARKET"
@@ -110,7 +132,7 @@ class _OreRow(QWidget):
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, price)
         p.setFont(theme.pfont(7, QFont.Weight.Medium, spacing=0.6))
         p.setPen(theme.DIM)
-        tail = (f"RS {ore.signature:,}" if ore.signature
+        tail = (f"RS {signature:,}" if signature
                 else ("VOLATILE" if ore.volatile else ""))
         p.drawText(QRectF(w - 130, 22, 118, 16),
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, tail)
@@ -240,8 +262,10 @@ class OreFinderPanel(QWidget):
         chips.setSpacing(theme.px(5))
         self._chip_group = QButtonGroup(self)
         self._chip_group.setExclusive(True)
-        for key in ("ALL", "SHIP", "ROC", "FPS"):
+        for key in ("ALL", "SHIP", "ROC", "FPS", "NYX I"):
             chip = QPushButton(key)
+            if key == "NYX I":
+                chip.setToolTip("Everything you can mine on Nyx I")
             chip.setCheckable(True)
             chip.setChecked(key == "ALL")
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -278,6 +302,7 @@ class OreFinderPanel(QWidget):
         cap_row.setContentsMargins(theme.px(12), theme.px(2), theme.px(16), theme.px(2))
         cap_row.setSpacing(theme.px(4))
         left = QLabel("ORE  ·  TOP HOTSPOT")
+        self.list_caption = left
         right = QLabel("aUEC / SCU  ·  SIGNATURE")
         for label in (left, right):
             label.setFont(theme.font(7, QFont.Weight.Medium, spacing=1.0))
@@ -375,6 +400,9 @@ class OreFinderPanel(QWidget):
     # ------------------------------------------------------------------
     def _set_filter(self, key: str) -> None:
         self._filter = key
+        self.list_caption.setText(
+            "ORE  ·  LIKELY BIOME AND REGIONS" if key == "NYX I"
+            else "ORE  ·  TOP HOTSPOT")
         self.stack.setCurrentIndex(0)
         self._rebuild_list()
 
@@ -387,13 +415,15 @@ class OreFinderPanel(QWidget):
         self._rows = []
 
         wanted = [ore for ore in self._data.ores
-                  if self._filter == "ALL" or ore.category.upper() == self._filter]
+                  if self._filter == "ALL"
+                  or (self._filter == "NYX I" and nyx_grounds(ore.name))
+                  or ore.category.upper() == self._filter]
         if not self._data.loaded:
             self.list_layout.insertWidget(0, self._empty_label(
                 "Syncing ore data from scminer.rocks…" if self._workers
                 else "No ore data yet. Press ↻ to sync."))
         for ore in wanted:
-            row = _OreRow(ore, self._select_ore)
+            row = _OreRow(ore, self._select_ore, nyx=self._filter == "NYX I")
             row.set_active(self._current is not None and ore.slug == self._current.slug)
             self.list_layout.insertWidget(self.list_layout.count() - 1, row)
             self._rows.append(row)
@@ -469,6 +499,29 @@ class OreFinderPanel(QWidget):
         elif not ore.has_detail:
             self.detail_layout.addWidget(self._empty_label(
                 "Could not load this ore.\nPress ↻ to retry."))
+
+        grounds = nyx_grounds(ore.name)
+        if grounds:
+            self.detail_layout.addWidget(self._section(
+                "ON NYX I", "% OF ROCKS ON THAT GROUND"))
+            for rank, spot in enumerate(grounds, start=1):
+                self.detail_layout.addWidget(_SpotRow(Hotspot(
+                    rank=rank, name=spot.ground, system="Nyx",
+                    kind=(f"likely {spot.biome}" if spot.biome else ""),
+                    hazard=(f"RS {spot.signature:,}" if spot.signature else ""),
+                    abundance=spot.share)))
+            regions = nyx_regions(ore.name)
+            if regions:
+                self.detail_layout.addWidget(self._section(
+                    "WHERE TO LOOK ON NYX I", "BEST GUESS"))
+            for region, biome, hubs in regions:
+                place = QLabel(f"{region} ({biome.lower()})\n{', '.join(hubs)}")
+                place.setWordWrap(True)
+                place.setFont(theme.font(8))
+                place.setStyleSheet(theme.qss(
+                    "color: rgba(198,212,226,0.95); background: transparent;"))
+                self.detail_layout.addWidget(place)
+            self.detail_layout.addSpacing(theme.px(8))
 
         if ore.has_detail:
             self.detail_layout.addWidget(self._section(

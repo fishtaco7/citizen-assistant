@@ -63,7 +63,9 @@ DEFAULTS: dict = {
     # Close the mining scanner when Game.log reports leaving the pilot seat.
     "close_scanner_on_seat_exit": True,
     "scan_tuning_version": 1,           # migration marker for the faster defaults
-    "min_value": 2500,
+    # Lowest number accepted as a signature. Nyx I rocks start at 1,600.
+    "min_value": 1500,
+    "nyx_scan_version": 1,              # migration marker for the lower minimum
     "max_value": 60000,
     "tolerance": 0.08,
     # Physical-pixel rectangle of the in-game signature readout.
@@ -150,6 +152,16 @@ class Config:
                 if old_poll == 250:
                     data["poll_ms"] = 125
                 data["scan_tuning_version"] = 1
+            # Star Citizen 5.0: rocks on Nyx I scan from 1,600, below the old
+            # 2,500 floor. Lower that old default once; custom values stay.
+            try:
+                nyx_version = int(data.get("nyx_scan_version", 0))
+            except (TypeError, ValueError):
+                nyx_version = 0
+            if nyx_version < 1:
+                if data.get("min_value", 2500) == 2500:
+                    data["min_value"] = DEFAULTS["min_value"]
+                data["nyx_scan_version"] = 1
             # Capture exclusion used to be on by default with no UI toggle, so
             # existing installs could not screenshot the overlay at all.  Flip
             # that old default once; the new Settings toggle still lets anyone

@@ -1,0 +1,199 @@
+{
+ "patch": "5.0",
+ "source": "https://github.com/voidput/sc-gamedata-dumps (5.0.205.51942 LIVE)",
+ "note": "Nyx I does not use hotspots: each ore forms on one kind of ground. share = percent of the rocks of that kind (ship / ROC / FPS) on that ground. biome is a community best guess from scminer.rocks, not game data.",
+ "ores": {
+  "Agricium": [
+   {
+    "ground": "Semi-arid ground",
+    "biome": "prairie",
+    "kind": "Ship",
+    "signature": 1942,
+    "share": 33.7
+   }
+  ],
+  "Aluminum": [
+   {
+    "ground": "Arid ground",
+    "biome": "desert, beach",
+    "kind": "Ship",
+    "signature": 2142,
+    "share": 49.3
+   }
+  ],
+  "Aphorite": [
+   {
+    "ground": "Loose rock",
+    "biome": "",
+    "kind": "FPS",
+    "signature": 3000,
+    "share": 100.0
+   }
+  ],
+  "Aslarite": [
+   {
+    "ground": "Limestone",
+    "biome": "alpine",
+    "kind": "Ship",
+    "signature": 1920,
+    "share": 100.0
+   }
+  ],
+  "Beryl": [
+   {
+    "ground": "Loose rock",
+    "biome": "",
+    "kind": "Ship",
+    "signature": 1770,
+    "share": 100.0
+   }
+  ],
+  "Bexalite": [
+   {
+    "ground": "Granite II",
+    "biome": "mountains, alpine",
+    "kind": "Ship",
+    "signature": 1800,
+    "share": 24.4
+   },
+   {
+    "ground": "Granite I",
+    "biome": "mountains",
+    "kind": "Ship",
+    "signature": 1800,
+    "share": 15.8
+   }
+  ],
+  "Copper": [
+   {
+    "ground": "Arid ground",
+    "biome": "desert, beach",
+    "kind": "Ship",
+    "signature": 2120,
+    "share": 50.7
+   }
+  ],
+  "Dolivine": [
+   {
+    "ground": "Short grass",
+    "biome": "",
+    "kind": "FPS",
+    "signature": 3000,
+    "share": 100.0
+   },
+   {
+    "ground": "Tall grass",
+    "biome": "",
+    "kind": "FPS",
+    "signature": 3000,
+    "share": 100.0
+   }
+  ],
+  "Feynmaline": [
+   {
+    "ground": "Loose rock",
+    "biome": "",
+    "kind": "ROC",
+    "signature": 4000,
+    "share": 50.0
+   }
+  ],
+  "Glacosite": [
+   {
+    "ground": "Loose rock",
+    "biome": "",
+    "kind": "ROC",
+    "signature": 4000,
+    "share": 50.0
+   }
+  ],
+  "Gold": [
+   {
+    "ground": "Granite II",
+    "biome": "mountains, alpine",
+    "kind": "Ship",
+    "signature": 1782,
+    "share": 26.6
+   },
+   {
+    "ground": "Granite I",
+    "biome": "mountains",
+    "kind": "Ship",
+    "signature": 1782,
+    "share": 17.2
+   }
+  ],
+  "Hephaestanite": [
+   {
+    "ground": "Granite I",
+    "biome": "mountains",
+    "kind": "Ship",
+    "signature": 2090,
+    "share": 44.0
+   }
+  ],
+  "Laranite": [
+   {
+    "ground": "Semi-arid ground",
+    "biome": "prairie",
+    "kind": "Ship",
+    "signature": 1912,
+    "share": 33.7
+   }
+  ],
+  "Quartz": [
+   {
+    "ground": "Granite II",
+    "biome": "mountains, alpine",
+    "kind": "Ship",
+    "signature": 2105,
+    "share": 49.0
+   }
+  ],
+  "Sadaryx": [
+   {
+    "ground": "Stagnant water",
+    "biome": "",
+    "kind": "FPS",
+    "signature": 3000,
+    "share": 100.0
+   }
+  ],
+  "Savrilium": [
+   {
+    "ground": "Balanced ground",
+    "biome": "forest, swamp",
+    "kind": "Ship",
+    "signature": 1600,
+    "share": 16.4
+   }
+  ],
+  "Tin": [
+   {
+    "ground": "Balanced ground",
+    "biome": "forest, swamp",
+    "kind": "Ship",
+    "signature": 2098,
+    "share": 83.6
+   }
+  ],
+  "Titanium": [
+   {
+    "ground": "Semi-arid ground",
+    "biome": "prairie",
+    "kind": "Ship",
+    "signature": 1927,
+    "share": 32.6
+   }
+  ],
+  "Torite": [
+   {
+    "ground": "Granite I",
+    "biome": "mountains",
+    "kind": "Ship",
+    "signature": 1950,
+    "share": 23.1
+   }
+  ]
+ }
+}

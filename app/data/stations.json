@@ -2,7 +2,8 @@
   "meta": {
     "source": "UEX API 2.0 /terminals",
     "snapshot": "2026-10-21",
-    "note": "Unique city, orbital-station and outpost names for location autocomplete"
+    "note": "Unique city, orbital-station and outpost names for location autocomplete",
+    "nyx1": "25 Nyx I hub markers from the official 5.0 patch notes, stated accurate for build 13459838 (LIVE)"
   },
   "stations": [
     {
@@ -1426,6 +1427,281 @@
       "planet": "Hurston",
       "moon": "",
       "orbit": "Hurston"
+    },
+    {
+      "name": "Barraclough's Main Site",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Unified Autonomous Region",
+      "biome": "Alpine"
+    },
+    {
+      "name": "Covalex Center R1YW67",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Unified Autonomous Region",
+      "biome": "Alpine"
+    },
+    {
+      "name": "Covalex Central N0UY29",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Northern Reach",
+      "biome": "Arctic"
+    },
+    {
+      "name": "Covalex Hub T4UC27",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Northern Reach",
+      "biome": "Arctic"
+    },
+    {
+      "name": "Covalex Main Site I2EE57",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Northern Reach",
+      "biome": "Arctic"
+    },
+    {
+      "name": "Covalex Complex L2EO13",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Fenwick Territories",
+      "biome": "Beach"
+    },
+    {
+      "name": "Devera's Square",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Fenwick Territories",
+      "biome": "Beach"
+    },
+    {
+      "name": "Drury's Capital",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Fenwick Territories",
+      "biome": "Beach"
+    },
+    {
+      "name": "Shubin Center FTK-723",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Fenwick Territories",
+      "biome": "Beach"
+    },
+    {
+      "name": "Burchard's Main Site",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Planters Claim",
+      "biome": "Desert"
+    },
+    {
+      "name": "Covalex Complex U3QN17",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Planters Claim",
+      "biome": "Desert"
+    },
+    {
+      "name": "Dohm's Complex",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Planters Claim",
+      "biome": "Desert"
+    },
+    {
+      "name": "Spooner's Operations",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Planters Claim",
+      "biome": "Desert"
+    },
+    {
+      "name": "Covalex Center W9IG05",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Keern Region",
+      "biome": "Forest"
+    },
+    {
+      "name": "Covalex Hub G7DD04",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Keern Region",
+      "biome": "Forest"
+    },
+    {
+      "name": "Rayari Fakier Complex",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Keern Region",
+      "biome": "Forest"
+    },
+    {
+      "name": "Shubin Hub MGB-229",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Keern Region",
+      "biome": "Forest"
+    },
+    {
+      "name": "Baltz's Main Site",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Eastern Expanse",
+      "biome": "Grass"
+    },
+    {
+      "name": "Covalex Main Site J6IT41",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Eastern Expanse",
+      "biome": "Grass"
+    },
+    {
+      "name": "Rayari Embleton Hub",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Eastern Expanse",
+      "biome": "Grass"
+    },
+    {
+      "name": "Shubin Complex FOE-759",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Western Expanse",
+      "biome": "Mountains"
+    },
+    {
+      "name": "Shubin Hub EBN-082",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Western Expanse",
+      "biome": "Mountains"
+    },
+    {
+      "name": "Shubin Operations SIO-397",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Western Expanse",
+      "biome": "Mountains"
+    },
+    {
+      "name": "Martucci's Main Site",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Holcomb Territories",
+      "biome": "Swamp"
+    },
+    {
+      "name": "Nam's Hub",
+      "kind": "outpost",
+      "major": 0,
+      "system": "Nyx",
+      "planet": "Nyx I",
+      "moon": "",
+      "orbit": "Nyx I",
+      "region": "Holcomb Territories",
+      "biome": "Swamp"
     }
   ]
 }

@@ -45,7 +45,7 @@ class OCRResult:
 
 
 class SignatureOCR:
-    def __init__(self, min_value: int = 2500, max_value: int = 60000):
+    def __init__(self, min_value: int = 1500, max_value: int = 60000):
         self.min_value = min_value
         self.max_value = max_value
         self._engine = None

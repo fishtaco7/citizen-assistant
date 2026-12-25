@@ -2,6 +2,8 @@
 
 Ship mining:   scan signature = base signature x number of rocks in the cluster.
                The base signature identifies the dominant mineral.
+               Ship rocks on Nyx I (5.0) carry their own base signature, about
+               half the usual one: Savrilium is 3,200 elsewhere, 1,600 there.
 Ground mining: signature only encodes deposit size (ROC 4000, FPS 3000),
                multiplied by the number of deposits.
 Salvage:       exterior hull panels / wreck scrap read as multiples of 2000.
@@ -9,12 +11,13 @@ Salvage:       exterior hull panels / wreck scrap read as multiples of 2000.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 DATA_PATH = Path(__file__).with_name("data") / "signatures.json"
 
 MAX_CLUSTER = 10
+NYX_PLACE = "NYX I"
 MAX_GROUND_CLUSTER = 8
 # Debris is not a rock cluster: each hull panel contributes 2,000 to the
 # signature, so a large wreck can read far beyond a 10-rock cluster. Capping
@@ -38,6 +41,8 @@ class Match:
     # 16,000 = Savrilium x5 = eight debris panels. The headline still prefers
     # the ore, but nothing should be announced as fact.
     ambiguous: bool = False
+    # "NYX I" when the reading matches that planet's own, smaller signature.
+    place: str = ""
 
     @property
     def exact(self) -> bool:
@@ -116,6 +121,7 @@ class MiningData:
                         value=ore.get("value"),
                         secondary=ore.get("secondary"),
                     ))
+        matches.extend(self._nyx_matches(value, tolerance, matches))
 
         for kind, base in (("roc", self.roc_base), ("fps", self.fps_base)):
             count = round(value / base)
@@ -171,15 +177,57 @@ class MiningData:
 
         # Debris wins exact ties: a signature that is a clean multiple of 2,000
         # is salvage in practice, even when an ore cluster divides into it.
-        matches.sort(key=lambda m: (not m.exact, m.delta, m.is_ground,
+        # Nyx I readings come last on a tie, because the standard table covers
+        # every other place in the game.
+        matches.sort(key=lambda m: (not m.exact, m.delta, bool(m.place),
+                                    m.is_ground,
                                     0 if m.kind == "debris" else 1, -m.rarity))
         # In-game signatures are exact multiples of the base value, so an
         # exact hit is authoritative. Only fall back to fuzzy matches when
         # nothing lands exactly (usually an OCR misread).
         exact = [m for m in matches if m.exact]
         if exact:
-            return exact
+            return self._flag_nyx_tie(exact)
         return matches
+
+    def _nyx_matches(self, value: int, tolerance: float,
+                     standard: list[Match]) -> list[Match]:
+        """Readings against the Nyx I signatures.
+
+        Twice a Nyx I signature is often the normal one (1,600 x2 = 3,200), so
+        the same ore can match both ways. The mineral is right either way; only
+        the standard reading is kept then.
+        """
+        known = {m.name for m in standard if m.exact}
+        found: list[Match] = []
+        for ore in self.ores:
+            base = int(ore.get("nyx_base") or 0)
+            if base <= 0 or ore["name"] in known:
+                continue
+            for count in range(1, self.max_cluster + 1):
+                target = base * count
+                delta = abs(value - target)
+                if delta <= max(35, int(round(target * tolerance))):
+                    found.append(Match(
+                        kind="ship", name=ore["name"],
+                        short=ore.get("short", ""), count=count,
+                        target=target, delta=delta,
+                        rarity=int(ore.get("rarity", 1)),
+                        value=ore.get("value"),
+                        secondary=ore.get("secondary"), place=NYX_PLACE))
+        return found
+
+    @staticmethod
+    def _flag_nyx_tie(exact: list[Match]) -> list[Match]:
+        """Name a different Nyx I ore that fits the same number equally well."""
+        top = exact[0]
+        other = next((m for m in exact[1:]
+                      if m.place and m.name != top.name), None)
+        if other is None or top.place or top.kind == "debris":
+            return exact
+        hint = f"OR {other.name.upper()} ×{other.count} ON {NYX_PLACE}"
+        detail = f"{hint}  ·  {top.secondary}" if top.secondary else hint
+        return [replace(top, secondary=detail, ambiguous=True), *exact[1:]]
 
     def nearest(self, value: int, limit: int = 3) -> list[Match]:
         """Closest signatures when nothing matches exactly (OCR sanity check)."""
@@ -194,6 +242,10 @@ class MiningData:
                 rarity=int(ore.get("rarity", 1)), value=ore.get("value"),
                 secondary=ore.get("secondary"),
             ))
+        # Every value is within reach of some Nyx I ore, so only offer those
+        # below the smallest standard signature.
+        if self.ores and value < int(self.ores[0]["base"]):
+            pool.extend(self._nyx_matches(value, 0.25, []))
         pool.sort(key=lambda m: m.delta)
         return pool[:limit]
 

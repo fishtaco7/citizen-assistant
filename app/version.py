@@ -10,8 +10,8 @@ how you tell, at a glance, which copy is actually running.
 """
 from __future__ import annotations
 
-VERSION = "1.10.0"
-BUILD_DATE = "2026-10-30"
+VERSION = "1.11.0"
+BUILD_DATE = "2026-12-25"
 
 
 def label() -> str:

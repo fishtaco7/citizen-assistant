@@ -68,6 +68,9 @@ class SetInfo:
     location: str = ""
     places: tuple[str, ...] = ()
     title: str = ""
+    # 5.0 guild halls ask for a guild rank on top of the faction rank.
+    guild: str = ""
+    guild_reputation: float = 0.0
 
 
 class BlueprintSets:
@@ -89,6 +92,7 @@ class BlueprintSets:
         self._location: dict[str, str] = {}
         self._places: dict[str, list[str]] = {}
         self._title: dict[str, str] = {}
+        self._guild: dict[str, tuple[str, float]] = {}
         self.load(path)
 
     # ------------------------------------------------------------------
@@ -127,6 +131,7 @@ class BlueprintSets:
         self._location.clear()
         self._places.clear()
         self._title.clear()
+        self._guild.clear()
         self.error = ""
         try:
             with open(path, "r", encoding="utf-8") as fh:
@@ -168,6 +173,13 @@ class BlueprintSets:
                         reputation = float(value.get("reputation") or 0.0)
                     except (TypeError, ValueError):
                         reputation = 0.0
+                    guild = str(value.get("guild") or "").strip()
+                    if guild:
+                        try:
+                            needed = float(value.get("guildReputation") or 0.0)
+                        except (TypeError, ValueError):
+                            needed = 0.0
+                        self._guild[set_name] = (guild, needed)
                     members = value.get("blueprints")
                 else:
                     members = value
@@ -269,7 +281,9 @@ class BlueprintSets:
                        system=self._system.get(set_name, ""),
                        location=self._location.get(set_name, ""),
                        places=tuple(self._places.get(set_name, ())),
-                       title=self._title.get(set_name, ""))
+                       title=self._title.get(set_name, ""),
+                       guild=self._guild.get(set_name, ("", 0.0))[0],
+                       guild_reputation=self._guild.get(set_name, ("", 0.0))[1])
 
     def catalogue(self) -> list[SetInfo]:
         """Every known set, for the BLUEPRINTS tab."""
@@ -283,7 +297,9 @@ class BlueprintSets:
                         system=self._system.get(name, ""),
                         location=self._location.get(name, ""),
                         places=tuple(self._places.get(name, ())),
-                        title=self._title.get(name, ""))
+                        title=self._title.get(name, ""),
+                        guild=self._guild.get(name, ("", 0.0))[0],
+                        guild_reputation=self._guild.get(name, ("", 0.0))[1])
                 for name, members in self._members.items()]
 
     def progress(self, set_name: str,

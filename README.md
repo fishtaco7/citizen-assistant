@@ -377,6 +377,12 @@ EPIC · Gold / Bexalite 5-10%
 - If the reading keeps flickering, the crop is probably catching a digit from a
   neighbouring HUD element; re-calibrate with a tighter box around the digits.
 - The second line is the rarity and the secondary ores for that signature.
+- **NYX I** in the detail line means the number matches the smaller signatures
+  used on that planet (`1,600` = Savrilium ×1). Twice a Nyx I value is often the
+  normal value, so `3,200` shows `SAVRILIUM ×1` and may be two rocks on Nyx I:
+  the mineral is right either way. Five numbers fit two different ores
+  (9,600, 10,710, 14,400, 19,200 and 21,420); the detail line then names the
+  Nyx I one and nothing is spoken.
 - No known signature at that exact number shows `UNKNOWN` plus the closest
   table entry, so a single misread digit is obvious instead of misleading.
 
@@ -474,6 +480,10 @@ repository yet; that is deliberately left to the host UI.
   gravity, hazard and the suit or gear it needs.
 - Below that: every refinery deck with its yield bonus, the recommended laser
   and gadget, and the page's thermal/cryogenic warnings.
+- The **NYX I** button lists everything you can mine on that planet. An ore's
+  page then names the regions and hubs to start from (a best guess by biome).
+- **ON NYX I** lists the ground each ore forms on there. That planet has no
+  hotspots, so this table ships with the app (`app/data/nyx1_mining.json`).
 - If the scanner has locked a rock, opening the ore finder jumps straight to
   that ore's page.
 
@@ -735,6 +745,18 @@ Both commands write `app/data/blueprint_sets.json` and, beside it,
 `app/data/blueprint_crafting.json`. Commit both, and every install picks them up
 on the next update.
 
+If SCMDB is unavailable, the same files can be built from an unpacked-game-files
+dump, which is how the 5.0 data was made:
+
+```bash
+git clone --depth 1 https://github.com/Azharran/sc-unpacked-data
+python -m tools.gamedata_import sc-unpacked-data
+```
+
+Add `--titles game-contracts.json` (from
+<https://github.com/voidput/sc-gamedata-dumps>) to include alternative mission
+titles. This also refreshes `nyx_contracts.json`.
+
 To check the result — segment coverage, aggregation mode per property, and the
 numbers at stock and perfect quality — run:
 
@@ -750,8 +772,8 @@ generated set can be used without touching the install. A stale copy there will
 shadow a newer bundled file — the BLUEPRINTS footer marks that with
 `· config data`; delete or move the copy to fall back to the shipped data.
 
-The data derives from SCMDB (https://scmdb.net) and, underneath, CIG's game
-files; the note field in each file records the source and patch.
+The data derives from CIG's game files, by way of SCMDB (https://scmdb.net) or the
+public dumps above; the note field in each file records the source and patch.
 
 ### Importing unlocks from older logs
 
@@ -840,6 +862,9 @@ routes, buyers, spawn rules, prices — without leaving the game.
   (payout, rank, contractor, pickup/drop-off locations and SCU per leg).
   There is no public live hauling-contract API, so this tab is a **snapshot**,
   not a live mission board. It is clearly labelled `SNAPSHOT` / `NOT LIVE`.
+  The **NYX I** chip shows the Covalex cargo runs added in 5.0
+  (`app/data/nyx_contracts.json`, from the game files). The files hold cargo
+  size and rank but not the payout, so most say `SEE BOARD`.
 - **HAULING PLANNER** — a profit-per-minute optimizer. It uses the same cargo
   capacity as TRADE ROUTES, then ranks complete buy → sell runs by estimated
   aUEC per minute after stock, budget, quantum distance, atmosphere and loading
@@ -1108,13 +1133,17 @@ INVENTORY, COMBAT, NOTES) and the nav bar's visibility are also stored in
 
 ## Signature data
 
-`app/data/signatures.json` holds the mineral table (game 4.10.2, source:
-<https://scminer.rocks/data/signature-scanner>). Each entry is a base signature:
+`app/data/signatures.json` holds the mineral table (game 5.0, checked against
+the LIVE game files). Each entry is a base signature:
 
 ```json
-{ "name": "Borase", "rarity": 4, "base": 3570,
-  "secondary": "Gold / Bexalite 5-10%" }
+{ "name": "Gold", "rarity": 4, "base": 3585, "nyx_base": 1782,
+  "secondary": "Borase / Bexalite 5-10%" }
 ```
+
+`nyx_base` is optional. Ship rocks on the planet Nyx I (added in 5.0) use their
+own signature, about half the usual one. The scanner checks both and shows
+`NYX I` in the detail line when the number only fits that planet.
 
 The loader expands each base into `base × count` for the 1-10 rock cluster
 sizes shown by the SCMINER scanner. `max_cluster` in the JSON controls that

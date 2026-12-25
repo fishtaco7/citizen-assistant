@@ -42,6 +42,11 @@ def _scroll_area() -> QScrollArea:
     return area
 
 
+def _amount_text(quantity: float, kind: str | None) -> str:
+    """Ores are measured in SCU; gems and parts are counted in pieces."""
+    return f"×{quantity:g}" if kind == "item" else f"{quantity:g} SCU"
+
+
 class _Row(QWidget):
     def __init__(self, name: str, where: str, craft: str, owned: bool,
                  on_click, parent=None):
@@ -569,7 +574,8 @@ class BlueprintsPanel(QWidget):
         def score(set_name: str):
             have, _total = self._sets.progress(set_name, unlocked)
             info = self._sets.info_for(set_name)
-            reputation = info.reputation if info is not None else 0.0
+            reputation = (info.reputation + info.guild_reputation
+                          if info is not None else 0.0)
             return (-have, reputation, set_name)
 
         return sorted(names, key=score)
@@ -615,6 +621,8 @@ class BlueprintsPanel(QWidget):
                 required = ""
         if required:
             rows.append(("Required", required))
+        if info is not None and info.guild:
+            rows.append(("Guild", info.guild))
 
         if info is not None:
             parts: list[str] = []
@@ -837,7 +845,7 @@ class BlueprintsPanel(QWidget):
                 "color: #e8f0f8; background: transparent;"))
             line.addWidget(name, 1)
 
-        amount = QLabel(f"{quantity:g} SCU")
+        amount = QLabel(_amount_text(quantity, material.get("type")))
         amount.setFont(theme.font(7))
         amount.setStyleSheet(theme.qss(
             "color: rgba(130,148,166,0.95); background: transparent;"))
@@ -925,7 +933,8 @@ class BlueprintsPanel(QWidget):
                 material["quantity"] = float(option.get("quantity") or 0)
                 floor_value = int(option.get("minQuality") or 0)
                 material["minQuality"] = floor_value
-                amount.setText(f"{material['quantity']:g} SCU")
+                amount.setText(_amount_text(
+                    material["quantity"], material.get("type")))
                 slider.setRange(floor_value, 1000)
                 box.setValidator(QIntValidator(floor_value, 1000, box))
                 current = max(floor_value, slider.value())

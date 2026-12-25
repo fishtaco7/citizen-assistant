@@ -26,6 +26,7 @@ AMBER = QColor(255, 176, 32)
 PURPLE = QColor(199, 125, 255)
 
 RANK_COLOR = {
+    "Trainee": QColor(168, 184, 200),
     "Rookie": QColor(144, 190, 109),
     "Junior": QColor(79, 209, 224),
     "Member": PURPLE,
@@ -37,7 +38,7 @@ RANK_COLOR = {
 TABS = (("routes", "TRADE ROUTES"), ("contracts", "CONTRACTS"),
         ("planner", "HAULING PLANNER"))
 SORTS = (("TRIP", "TRIP"), ("RATE", "aUEC/SCU"), ("ROI", "ROI"), ("DIST", "DIST"))
-RANKS = ("ALL", "ROOKIE", "JUNIOR", "MEMBER", "EXPERIENCED")
+RANKS = ("ALL", "TRAINEE", "ROOKIE", "JUNIOR", "MEMBER", "EXPERIENCED")
 MAJOR_HINTS = (
     "TDD", "SPACEPORT", "COMMONS", "BUSINESS DISTRICT", "PROVIDENCE PLATFORM",
     "CLOUDVIEW", "METRO CENTER", "ASPIRE GRAND", "LEVSKI", "AREA 18",
@@ -398,7 +399,8 @@ class _ContractRow(QWidget):
         p.setPen(GREEN)
         p.drawText(QRectF(w - 146, 4, 142, 16),
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                   f"{money(mission.reward)} aUEC")
+                   f"{money(mission.reward)} aUEC" if mission.reward
+                   else "SEE BOARD")
 
         p.setFont(theme.pfont(9, QFont.Weight.DemiBold))
         p.setPen(theme.TEXT if self._hover else QColor(218, 229, 240))
@@ -426,7 +428,7 @@ class _ContractRow(QWidget):
         p.setPen(theme.DIM)
         p.drawText(QRectF(w - 146, 22, 142, 14),
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
-                   f"{money(mission.rate)}/SCU")
+                   f"{money(mission.rate)}/SCU" if mission.rate else "")
         theme.divider(p, 0, w, h - 1)
 
 
@@ -707,6 +709,16 @@ class HaulingPanel(QWidget):
             self._rank_group.addButton(button)
             filters.addWidget(button)
         filters.addStretch(1)
+
+        self.nyx_button = QPushButton("NYX I")
+        self.nyx_button.setCheckable(True)
+        self.nyx_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.nyx_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.nyx_button.setFixedHeight(theme.px(22))
+        self.nyx_button.setToolTip("Only the Nyx I runs added in 5.0")
+        self.nyx_button.setStyleSheet(theme.qss(self._chip_qss()))
+        self.nyx_button.clicked.connect(self._rebuild_contract_list)
+        filters.addWidget(self.nyx_button)
 
         self.fit_button = QPushButton("FITS")
         self.fit_button.setCheckable(True)
@@ -1099,6 +1111,9 @@ class HaulingPanel(QWidget):
         if self._rank != "ALL":
             missions = [mission for mission in missions
                         if mission.rank.upper() == self._rank]
+        if self.nyx_button.isChecked():
+            missions = [mission for mission in missions
+                        if mission.system == "Nyx"]
         if self._fit_only:
             missions = [mission for mission in missions
                         if mission.fits(self._capacity)]
@@ -1254,9 +1269,18 @@ class HaulingPanel(QWidget):
         layout.addSpacing(theme.px(6))
 
         layout.addWidget(self._section("PAYOUT", mission.system.upper() or "STANTON"))
-        layout.addWidget(self._stat("REWARD", f"{mission.reward:,} aUEC", GREEN))
+        layout.addWidget(self._stat(
+            "REWARD", f"{mission.reward:,} aUEC" if mission.reward
+            else "shown on the board", GREEN))
+        if mission.guild:
+            layout.addWidget(self._stat("ALSO NEEDS", mission.guild, AMBER))
+        if mission.max_crate:
+            layout.addWidget(self._stat(
+                "BIGGEST CRATE", f"{mission.max_crate} SCU", theme.TEXT))
         layout.addWidget(self._stat("TOTAL CARGO", f"{mission.scu:,} SCU", theme.TEXT))
-        layout.addWidget(self._stat("RATE", f"{money(mission.rate)} aUEC / SCU", theme.ACCENT))
+        if mission.rate:
+            layout.addWidget(self._stat(
+                "RATE", f"{money(mission.rate)} aUEC / SCU", theme.ACCENT))
         if mission.fits(self._capacity):
             layout.addWidget(self._stat("FIT", f"fits {self._capacity} SCU", GREEN))
         else:
@@ -1275,6 +1299,14 @@ class HaulingPanel(QWidget):
         layout.addSpacing(theme.px(8))
         source = self._board.source or "SCHaulingPlanner"
         captured = _date_text(self._board.captured) if self._board.captured else "unknown date"
+        if mission.title:
+            layout.addWidget(self._note(
+                "Nyx I contract from the Star Citizen 5.0 game files. Pick it up "
+                "at a Guild Hall board; pickup and drop-off are set when you accept. "
+                "NOT LIVE — confirm the payout on the board."))
+            layout.addStretch(1)
+            layout.activate()
+            return
         layout.addWidget(self._note(
             f"Community snapshot of in-game mission boards · {source} · captured {captured}. "
             "NOT LIVE. Payouts and availability change with patches and reputation — "
@@ -1350,7 +1382,10 @@ class HaulingPanel(QWidget):
         top = QLabel(f"{delivery.scu:,} SCU  ·  {delivery.cargo.upper()}")
         top.setFont(theme.font(8, QFont.Weight.DemiBold))
         top.setStyleSheet(theme.qss("color: rgba(232,240,248,0.95); background: transparent;"))
-        bottom = QLabel(f"{', '.join(delivery.pickups) or '?'}  →  {delivery.destination}")
+        route = f"{', '.join(delivery.pickups) or '?'}  →  {delivery.destination}"
+        if not delivery.pickups and delivery.destination.startswith("Shown"):
+            route = "Pickup and drop-off shown when you accept"
+        bottom = QLabel(route)
         bottom.setWordWrap(True)
         bottom.setFont(theme.font(7))
         bottom.setStyleSheet(theme.qss("color: rgba(130,148,166,0.95); background: transparent;"))
@@ -1366,7 +1401,8 @@ class HaulingPanel(QWidget):
             return
         if self._tab == "contracts":
             captured = _date_text(self._board.captured) if self._board.captured else "CACHED"
-            parts = ["COMMUNITY SNAPSHOT", captured, "NOT LIVE"]
+            parts = ["COMMUNITY SNAPSHOT", captured, "NYX I: 5.0 FILES",
+                     "NOT LIVE"]
             if self._mission_error:
                 parts.append("OFFLINE")
             self.footer.setText("  ·  ".join(parts))

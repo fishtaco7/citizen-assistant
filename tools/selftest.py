@@ -23,6 +23,8 @@ CASES = [
     (4225, "Corundum", 1),
     (4285, "Aluminum", 1),
     (6340, "Quantanium", 2),
+    (1600, "Savrilium", 1),   # Nyx I, below the pre-5.0 floor of 2,500
+    (2142, "Aluminum", 1),
     (9000, None, None),       # ground only: FPS x3 (not a 2,000 multiple)
 ]
 
@@ -80,6 +82,13 @@ def main() -> int:
         # to a fuzzy Quantanium guess.
         (22000, "Debris", 11),
         (24000, "Debris", 12),
+        # Nyx I (5.0): ship rocks carry their own, roughly halved signature.
+        (1600, "Savrilium", 1),
+        (1782, "Gold", 1),
+        (5346, "Gold", 3),
+        (4284, "Aluminum", 2),
+        # Twice the Nyx I value is the normal one: keep the standard count.
+        (3200, "Savrilium", 1),
     )
     for value, ore, count in lookup_cases:
         m = data.lookup(value)
@@ -97,6 +106,14 @@ def main() -> int:
     print(f"{16000:>9,} -> {clash[0].name if clash else '-'} "
           f"ambiguous={clash[0].ambiguous if clash else '-'}  "
           f"{'PASS' if ok else 'FAIL'}")
+
+    # 14,400 is Bexalite x4 anywhere, or Savrilium x9 on Nyx I.
+    tie = data.lookup(14400)
+    ok = (bool(tie) and tie[0].name == "Bexalite" and tie[0].ambiguous
+          and "NYX I" in (tie[0].secondary or ""))
+    failures += 0 if ok else 1
+    print(f"{14400:>9,} -> {tie[0].name if tie else '-'} "
+          f"[{tie[0].secondary if tie else '-'}]  {'PASS' if ok else 'FAIL'}")
 
     print("-" * 78)
     print("ALL CHECKS PASSED" if failures == 0 else f"{failures} CHECK(S) FAILED")

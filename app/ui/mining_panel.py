@@ -121,8 +121,10 @@ class _Verdict(QWidget):
             if self._match.kind == "debris":
                 return self._match.secondary or "HULL PANELS / SCRAP METAL"
             if self._match.is_ground:
-                return "SIZE ONLY · MINERAL DEPENDS ON LOCATION"
-            bits = [theme.RARITY_NAME.get(self._match.rarity, "")]
+                return self._match.secondary or (
+                    "SIZE ONLY · MINERAL DEPENDS ON LOCATION")
+            bits = [self._match.place,
+                    theme.RARITY_NAME.get(self._match.rarity, "")]
             if self._match.secondary:
                 bits.append(self._match.secondary)
             if not self._match.exact:
@@ -224,7 +226,8 @@ class MiningPanel(QWidget):
                  matches: list[Match], note: str = "") -> None:
         top = matches[0] if matches else None
         key = (value, round(float(confidence), 2), state,
-               (top.kind, top.name, top.count, top.delta) if top else None, note)
+               (top.kind, top.name, top.count, top.delta, top.place)
+               if top else None, note)
         if key == self._scan_sig:
             return
         self._scan_sig = key

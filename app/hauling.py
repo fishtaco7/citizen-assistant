@@ -40,6 +40,10 @@ MISSIONS_TTL = 24 * 3600
 MISSIONS_URL = ("https://raw.githubusercontent.com/"
                 "FSCSOFT-Official/SCHaulingPlanner/main/missions.js")
 BUNDLED_MISSIONS = Path(__file__).resolve().parent / "data" / "hauling_missions.json"
+# Nyx I cargo runs added in 5.0, read from the game files. The community
+# snapshot only covers Stanton, so these are added to whichever copy is loaded.
+NYX_CONTRACTS = Path(__file__).resolve().parent / "data" / "nyx_contracts.json"
+NYX_ID_OFFSET = 100_000
 
 
 def _num(value) -> float:
@@ -286,6 +290,9 @@ class HaulingMission:
     destinations: list[str] = field(default_factory=list)
     deliveries: list[Delivery] = field(default_factory=list)
     source_file: str = ""
+    title: str = ""
+    guild: str = ""
+    max_crate: int = 0
 
     def over_by(self, capacity: int) -> int:
         return max(0, int(self.scu) - int(capacity))
@@ -303,6 +310,8 @@ class HaulingMission:
 
     @property
     def route_summary(self) -> str:
+        if self.title:
+            return self.title
         origin = self.pickups[0] if self.pickups else "?"
         if len(self.destinations) == 1:
             return f"{origin} → {self.destinations[0]}"
@@ -350,14 +359,26 @@ def _mission_from_dict(row: dict) -> HaulingMission:
             pickups=list(delivery.get("pickups") or []),
         ) for delivery in (row.get("deliveries") or [])],
         source_file=row.get("source_file") or row.get("sourceFile") or "",
+        title=row.get("title") or "",
+        guild=row.get("guild") or "",
+        max_crate=_int(row.get("maxCrate")),
     )
+
+
+def _nyx_missions() -> list[HaulingMission]:
+    rows = _read_json(NYX_CONTRACTS).get("missions") or []
+    return [_mission_from_dict({**row, "id": NYX_ID_OFFSET + index})
+            for index, row in enumerate(rows)]
 
 
 def _board_from_payload(payload: dict, fetched_at: float = 0.0,
                         stale: bool = False) -> MissionBoard:
     meta = payload.get("meta") or {}
+    community = [_mission_from_dict(row) for row in payload.get("missions") or []]
     return MissionBoard(
-        missions=[_mission_from_dict(row) for row in payload.get("missions") or []],
+        # Stay empty when the snapshot itself is unusable, so a bad download
+        # is still recognised as a failure.
+        missions=community + _nyx_missions() if community else [],
         captured=str(meta.get("captured") or ""),
         source=str(meta.get("source") or ""),
         source_url=str(meta.get("source_url") or ""),

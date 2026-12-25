@@ -19,9 +19,11 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 
 from .config import config_dir
+from .stations import stations
 
 BASE_URL = "https://scminer.rocks/data/where-to-mine"
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -31,7 +33,9 @@ INDEX_MAX_AGE = 15 * 60       # seconds before the ore list is re-synced
 DETAIL_MAX_AGE = 6 * 3600     # seconds before an ore page is re-fetched
 
 # scminer spells a few names differently from the in-game signature table.
-ALIASES = {"aluminum": "aluminium"}
+ALIASES = {"aluminum": "aluminium", "quantanium": "quantainium"}
+
+NYX1_PATH = Path(__file__).with_name("data") / "nyx1_mining.json"
 
 
 def cache_path() -> Path:
@@ -312,6 +316,73 @@ def _parse_refineries(lines: list[str], index: int) -> list[Refinery]:
 
 
 # ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class NyxGround:
+    """One kind of ground on Nyx I that an ore forms on."""
+
+    ground: str
+    share: float
+    signature: int = 0
+    biome: str = ""
+
+
+@lru_cache(maxsize=1)
+def _nyx_table() -> dict[str, tuple[NyxGround, ...]]:
+    try:
+        with open(NYX1_PATH, "r", encoding="utf-8") as handle:
+            ores = json.load(handle).get("ores") or {}
+    except (OSError, ValueError):
+        return {}
+    return {name.lower(): tuple(NyxGround(
+        ground=str(row.get("ground") or ""),
+        share=float(row.get("share") or 0.0),
+        signature=int(row.get("signature") or 0),
+        biome=str(row.get("biome") or "")) for row in rows)
+        for name, rows in ores.items()}
+
+
+def nyx_grounds(ore_name: str) -> tuple[NyxGround, ...]:
+    """Where an ore forms on Nyx I; empty when it does not occur there.
+
+    The planet has no hotspot percentages like the rest of the game, so
+    scminer's hotspot list leaves it out. This table ships with the app.
+    """
+    key = re.sub(r"[^a-z]", "", (ore_name or "").lower())
+    table = _nyx_table()
+    if key in table:
+        return table[key]
+    return next((table[ours] for ours, theirs in ALIASES.items()
+                 if theirs == key and ours in table), ())
+
+
+# Words used for the ground table -> biome names on the hub list.
+_NYX_BIOMES = {"desert": "Desert", "beach": "Beach", "mountains": "Mountains",
+               "alpine": "Alpine", "prairie": "Grass", "forest": "Forest",
+               "swamp": "Swamp"}
+
+
+def nyx_regions(ore_name: str) -> tuple[tuple[str, str, tuple[str, ...]], ...]:
+    """Nyx I regions to try for an ore: (region, biome, hubs), best first.
+
+    The link from ground to biome is a community best guess, so these are
+    places to start looking, not confirmed deposits.
+    """
+    out: list[tuple[str, str, tuple[str, ...]]] = []
+    for ground in nyx_grounds(ore_name):
+        for word in ground.biome.split(","):
+            biome = _NYX_BIOMES.get(word.strip())
+            hubs = [row for row in stations()
+                    if biome and row.get("planet") == "Nyx I"
+                    and row.get("biome") == biome]
+            for region in dict.fromkeys(row.get("region") or "" for row in hubs):
+                entry = (region, biome, tuple(
+                    row["name"] for row in hubs if row.get("region") == region))
+                if entry not in out:
+                    out.append(entry)
+    return tuple(out)
+
+
+# ---------------------------------------------------------------------------
 class LiveData:
     """Ore locations, refreshed from scminer.rocks and cached to disk."""
 
@@ -435,10 +506,11 @@ class LiveData:
         if not name:
             return None
         key = re.sub(r"[^a-z]", "", name.lower())
+        for wanted in (key, ALIASES.get(key)):
+            for ore in self.ores:
+                if wanted and re.sub(r"[^a-z]", "", ore.name.lower()) == wanted:
+                    return ore
         key = ALIASES.get(key, key)
-        for ore in self.ores:
-            if re.sub(r"[^a-z]", "", ore.name.lower()) == key:
-                return ore
         for ore in self.ores:
             other = re.sub(r"[^a-z]", "", ore.name.lower())
             if key and (other.startswith(key) or key.startswith(other)):

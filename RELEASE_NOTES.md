@@ -19,6 +19,19 @@ with the tools you actually use — no alt-tabbing, no second monitor.
 It only reads two things: Star Citizen's game log, and the little patch of screen
 you point it at. No memory reading, no injection, no fake inputs.
 
+## New in 1.11.0 — Star Citizen 5.0
+
+- **Mining:** the scanner reads the 14 ship ores on Nyx I, which scan at about
+  half their normal signature, and no longer ignores numbers below 2,500. The
+  ore finder has a **NYX I** button listing everything you can mine there,
+  with the ground each ore forms on and the regions and hubs to try.
+- **Locations:** the 25 Nyx I hubs are in the location list.
+- **Blueprints:** 97 more are on mission lists, 855 can be earned in total, and
+  recipes match 5.0. Reputation needs follow the new, lower 5.0 scale.
+- **Missions:** guild hall contracts with the guild rank they need, plus 19
+  Covalex cargo runs under **HAULING → CONTRACTS → NYX I**.
+- **Fix:** gems and parts in a recipe are counted in pieces, not SCU.
+
 ## Blueprints
 
 This is the big one in this build. Open the tab and you get every blueprint a
@@ -46,7 +59,7 @@ A few honest notes:
   shows **changes** (`Impact Force +7.5%`), not a full item card.
 - Only earnable blueprints are listed. Some definitions exist in the files but
   no mission awards them yet; they stay out of the way until they do.
-- Data is refreshed from `4.10.3` live, so recent additions such as the Skarnov
+- Data is from `5.0` live, so recent additions such as the Skarnov
   rifle are in — search `skarnov`, and the **Raider Camo** blueprint is awarded
   by InterSec Defense Solutions in Nyx.
 - New: the scanner preview in settings now sits right under the SCANNING buttons
