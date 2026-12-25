@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QVBoxLayout, QWidget)
 
 from . import theme
+from .clear_button import add_clear_button
 from ..marketplace import search_url
 
 WIDTH = 400
@@ -100,6 +101,7 @@ class UexPanel(QWidget):
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(120, 137, 155))
         self.search.setPalette(palette)
         self.search.returnPressed.connect(self.open_search)
+        add_clear_button(self.search)
 
         self.open_btn = QPushButton("OPEN")
         self.open_btn.setCursor(Qt.CursorShape.PointingHandCursor)

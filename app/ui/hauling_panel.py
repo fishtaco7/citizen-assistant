@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QCompleter, QFrame,
 
 from ..hauling import Hauling, HaulingMission, MissionBoard, Route
 from . import theme
+from .clear_button import add_clear_button
 from .hauling_planner import PlannerPage
 
 WIDTH = 476
@@ -589,7 +590,6 @@ class HaulingPanel(QWidget):
         self.commodity.lineEdit().setPlaceholderText("Search a commodity…")
         self.commodity.lineEdit().setStyleSheet(theme.qss("background: transparent; border: none;"
                                                 "color: #e8f0f8; padding: 0 2px;"))
-        self.commodity.lineEdit().setTextMargins(0, 0, 18, 0)
         palette = self.commodity.lineEdit().palette()
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(120, 137, 155))
         self.commodity.lineEdit().setPalette(palette)
@@ -599,6 +599,7 @@ class HaulingPanel(QWidget):
         completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
         self.commodity.setCompleter(completer)
         self.commodity.currentIndexChanged.connect(self._on_commodity_changed)
+        add_clear_button(self.commodity.lineEdit(), self._clear_commodity)
         layout.addWidget(self.commodity)
 
         filters = QHBoxLayout()
@@ -997,6 +998,12 @@ class HaulingPanel(QWidget):
         self._rebuild_route_list()
         self._rebuild_contract_list()
         self._update_footer()
+
+    def _clear_commodity(self) -> None:
+        """Back to every commodity, with an empty box ready to type in."""
+        if self.commodity.count():
+            self.commodity.setCurrentIndex(0)
+        self.commodity.clearEditText()
 
     def _on_commodity_changed(self, index: int) -> None:
         if index < 0:

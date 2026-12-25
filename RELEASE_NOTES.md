@@ -19,6 +19,15 @@ with the tools you actually use — no alt-tabbing, no second monitor.
 It only reads two things: Star Citizen's game log, and the little patch of screen
 you point it at. No memory reading, no injection, no fake inputs.
 
+## New in 1.11.1
+
+- **Faster:** the scanner uses far less processor time for each read, and reads
+  less often while its panel is closed.
+- **Settings:** tidied up, with the scanner first and matching rows and buttons.
+- **Search:** every search box has an **x** that clears it.
+- **Fix:** the opacity slider now covers UEX, NOTES and BLUEPRINTS too.
+- **Fix:** every window is cleaned up properly when the overlay closes.
+
 ## New in 1.11.0 — Star Citizen 5.0
 
 - **Mining:** the scanner reads the 14 ship ores on Nyx I, which scan at about

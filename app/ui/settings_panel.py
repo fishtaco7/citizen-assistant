@@ -1,8 +1,8 @@
-"""Settings window: capture region, scanning controls and data info."""
+"""Settings window: scanner, voice, appearance, updates and support."""
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPen, QPixmap
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSlider,
                                QVBoxLayout, QWidget)
 
@@ -11,6 +11,12 @@ from ..version import label as build_label
 from . import theme
 
 WIDTH = 384
+NAME_WIDTH = 72        # left-hand captions line up in one column
+BUTTON_WIDTH = 82      # and the buttons in another
+
+TEXT_CSS = "color: rgba(168,184,200,0.95); background: transparent;"
+HINT_CSS = "color: rgba(130,148,166,0.9); background: transparent;"
+WARN_CSS = "color: rgba(255,176,32,0.95); background: transparent;"
 
 # Bitcoin donation address shown in the Support section.
 BTC_ADDRESS = "bc1qnqpr04750zewr6fwvamjs875ex4he6755ukzkv"
@@ -21,6 +27,37 @@ def _section(text: str) -> QLabel:
     label.setFont(theme.font(8, QFont.Weight.Bold, spacing=1.4))
     label.setStyleSheet(theme.qss("color: rgba(136,152,170,0.98); background: transparent;"))
     return label
+
+
+def _text(text: str, size: int = 8, css: str = TEXT_CSS) -> QLabel:
+    label = QLabel(text)
+    label.setFont(theme.font(size))
+    label.setStyleSheet(theme.qss(css))
+    return label
+
+
+def _name(text: str) -> QLabel:
+    label = _text(text)
+    label.setFixedWidth(theme.px(NAME_WIDTH))
+    return label
+
+
+def _percent() -> QLabel:
+    label = _text("100%")
+    label.setFixedWidth(theme.px(34))
+    label.setAlignment(Qt.AlignmentFlag.AlignRight
+                       | Qt.AlignmentFlag.AlignVCenter)
+    return label
+
+
+def _row(*widgets: QWidget, stretch: int = 1) -> QHBoxLayout:
+    """One line of the window; the widget at ``stretch`` takes the slack."""
+    row = QHBoxLayout()
+    row.setContentsMargins(0, 0, 0, 0)
+    row.setSpacing(theme.px(8))
+    for index, widget in enumerate(widgets):
+        row.addWidget(widget, 1 if index == stretch else 0)
+    return row
 
 
 class _UpdateWorker(QThread):
@@ -72,8 +109,11 @@ def _slider() -> QSlider:
     return slider
 
 
-def _button(text: str, checkable: bool = False) -> QPushButton:
+def _button(text: str, checkable: bool = False,
+            tip: str = "") -> QPushButton:
     btn = QPushButton(text)
+    btn.setFixedWidth(theme.px(BUTTON_WIDTH))
+    btn.setToolTip(tip)
     btn.setCheckable(checkable)
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
     btn.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -164,243 +204,133 @@ class SettingsPanel(QWidget):
         root.addLayout(head)
         root.addSpacing(theme.px(4))
 
-        # Support -----------------------------------------------------
-        root.addWidget(_section("Support"))
-        coffee = QLabel("Like my overlay? Buy me a coffee (or a ship)!")
-        coffee.setFont(theme.font(9, QFont.Weight.DemiBold))
-        coffee.setStyleSheet(theme.qss(
-            "color: rgba(232,240,248,0.98); background: transparent;"))
-        root.addWidget(coffee)
+        self._build_scanner(root)
+        self._build_voice(root)
+        self._build_appearance(root)
+        self._build_updates(root)
+        self._build_support(root)
 
-        self.btc_label = QLabel(
-            f"BTC: {BTC_ADDRESS}" if BTC_ADDRESS else "Bitcoin address coming soon")
-        self.btc_label.setFont(theme.font(8, spacing=0.2))
-        self.btc_label.setTextInteractionFlags(
-            Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.btc_label.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
-        self.btc_copy = _button("COPY")
-        self.btc_copy.setFixedWidth(theme.px(58))
-        self.btc_copy.setToolTip("Copy the Bitcoin donation address")
-        self.btc_copy.setEnabled(bool(BTC_ADDRESS))
-        self.btc_copy.clicked.connect(self._copy_btc)
-        # Address and button share one line.  The label's minimum width is
-        # cleared so the address can shrink instead of pushing COPY out of the
-        # panel at a large UI scale.
-        self.btc_label.setMinimumWidth(0)
-        btc_row = QHBoxLayout()
-        btc_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        btc_row.setSpacing(theme.px(8))
-        btc_row.addWidget(self.btc_label, 1)
-        btc_row.addWidget(self.btc_copy)
-        root.addLayout(btc_row)
-        root.addSpacing(theme.px(8))
+    def _build_scanner(self, root: QVBoxLayout) -> None:
+        root.addWidget(_section("Scanner"))
+        self.region_label = _text("Not set")
+        self.region_btn = _button(
+            "SELECT", tip="Draw a box around the signature number")
+        self.region_btn.clicked.connect(self.region_requested.emit)
+        root.addLayout(_row(_name("Scan box"), self.region_label,
+                            self.region_btn))
 
-        # Appearance --------------------------------------------------
+        self.version_label = _text("—")
+        self.reload_btn = _button("RELOAD", tip="Read the ore list again")
+        self.reload_btn.clicked.connect(self.reload_requested.emit)
+        root.addLayout(_row(_name("Ore data"), self.version_label,
+                            self.reload_btn))
+
+        self.pause_btn = _button("PAUSE", checkable=True,
+                                 tip="Stop reading the screen")
+        self.debug_btn = _button("SHOW PREVIEW", checkable=True,
+                                 tip="Show exactly what the scanner sees")
+        self.pause_btn.toggled.connect(self._on_pause)
+        self.debug_btn.toggled.connect(self._on_debug)
+        buttons = _row(self.pause_btn, self.debug_btn)
+        buttons.setStretch(0, 1)
+        for button in (self.pause_btn, self.debug_btn):
+            button.setMinimumWidth(0)
+            button.setMaximumWidth(16777215)      # Qt's "no limit"
+        root.addLayout(buttons)
+
+        self.preview = QLabel("Waiting for a picture of the scan box…")
+        self.preview.setFixedHeight(theme.px(78))
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setStyleSheet(theme.qss(
+            "background: rgba(0,0,0,0.35); border: 1px dashed rgba(79,209,224,0.25);"
+            "border-radius: 6px; color: rgba(130,148,166,0.7); font-size: 9px;"))
+        self.preview.hide()
+        root.addWidget(self.preview)
+        root.addSpacing(theme.px(10))
+
+    def _build_voice(self, root: QVBoxLayout) -> None:
+        root.addWidget(_section("Voice"))
+        self.volume_slider = _slider()
+        self.volume_slider.setValue(80)
+        self.volume_slider.setToolTip("Announcement volume")
+        self.volume_slider.valueChanged.connect(self._on_volume)
+        self.volume_label = _percent()
+        self.volume_label.setText("80%")
+        self.voice_btn = _button(
+            "ON", checkable=True,
+            tip="Speak the ore name when a signature locks")
+        self.voice_btn.setChecked(True)
+        self.voice_btn.toggled.connect(self._on_voice)
+        root.addLayout(_row(_name("Volume"), self.volume_slider,
+                            self.volume_label, self.voice_btn))
+        root.addSpacing(theme.px(10))
+
+    def _build_appearance(self, root: QVBoxLayout) -> None:
         root.addWidget(_section("Appearance"))
-
-        ui_scale_row = QHBoxLayout()
-        ui_scale_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        ui_scale_row.setSpacing(theme.px(8))
-        ui_scale_name = QLabel("UI SCALE")
-        ui_scale_name.setFixedWidth(theme.px(58))
-        ui_scale_name.setFont(theme.font(8, QFont.Weight.DemiBold, spacing=0.8))
-        ui_scale_name.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
         self.ui_scale_slider = _slider()
         self.ui_scale_slider.setRange(75, 150)
         self.ui_scale_slider.setSingleStep(5)
         self.ui_scale_slider.setPageStep(10)
         self.ui_scale_slider.setValue(100)
         self.ui_scale_slider.setToolTip(
-            "Scale the entire overlay UI; takes effect after restart")
+            "Size of the whole overlay; takes effect after a restart")
         self.ui_scale_slider.valueChanged.connect(self._on_ui_scale)
-        self.ui_scale_label = QLabel("100%")
-        self.ui_scale_label.setFixedWidth(theme.px(34))
-        self.ui_scale_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.ui_scale_label.setFont(theme.font(9))
-        self.ui_scale_label.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
-        ui_scale_row.addWidget(ui_scale_name)
-        ui_scale_row.addWidget(self.ui_scale_slider, 1)
-        ui_scale_row.addWidget(self.ui_scale_label)
-        root.addLayout(ui_scale_row)
+        self.ui_scale_label = _percent()
+        root.addLayout(_row(_name("Size"), self.ui_scale_slider,
+                            self.ui_scale_label))
 
-        ui_scale_hint_row = QHBoxLayout()
-        ui_scale_hint_row.setContentsMargins(theme.px(0), theme.px(0),
-                                             theme.px(0), theme.px(0))
-        ui_scale_hint_row.setSpacing(theme.px(8))
-        self.ui_scale_hint = QLabel("Applies after restart")
-        self.ui_scale_hint.setFont(theme.font(7))
-        self.ui_scale_hint.setStyleSheet(theme.qss(
-            "color: rgba(130,148,166,0.9); background: transparent;"))
-        self.ui_scale_restart = _button("RESTART")
-        self.ui_scale_restart.setFixedHeight(theme.px(20))
-        self.ui_scale_restart.setToolTip(
-            "Restart the overlay now to apply the new UI scale")
+        # Only on screen while the chosen size is not the active one.
+        self.ui_scale_restart = _button(
+            "RESTART", tip="Restart the overlay now to apply the new size")
         self.ui_scale_restart.clicked.connect(self.restart_requested.emit)
-        ui_scale_hint_row.addWidget(self.ui_scale_hint)
-        ui_scale_hint_row.addStretch(1)
-        ui_scale_hint_row.addWidget(self.ui_scale_restart)
-        root.addLayout(ui_scale_hint_row)
-        root.addSpacing(theme.px(4))
+        self.ui_scale_pending = QWidget()
+        self.ui_scale_pending.setLayout(_row(
+            _name(""), _text("Restart to apply the new size", css=WARN_CSS),
+            self.ui_scale_restart))
+        self.ui_scale_pending.hide()
+        root.addWidget(self.ui_scale_pending)
 
-        opacity_row = QHBoxLayout()
-        opacity_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        opacity_row.setSpacing(theme.px(8))
-        opacity_name = QLabel("OPACITY")
-        opacity_name.setFixedWidth(theme.px(58))
-        opacity_name.setFont(theme.font(8, QFont.Weight.DemiBold, spacing=0.8))
-        opacity_name.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
         self.opacity_slider = _slider()
         self.opacity_slider.setRange(30, 100)
         self.opacity_slider.setValue(100)
         self.opacity_slider.setToolTip(
-            "Opacity of the overlay panels (nav bar and settings stay fully visible)")
+            "Opacity of the tool panels (nav bar and settings stay solid)")
         self.opacity_slider.valueChanged.connect(self._on_opacity)
-        self.opacity_label = QLabel("100%")
-        self.opacity_label.setFixedWidth(theme.px(34))
-        self.opacity_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.opacity_label.setFont(theme.font(9))
-        self.opacity_label.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
-        opacity_row.addWidget(opacity_name)
-        opacity_row.addWidget(self.opacity_slider, 1)
-        opacity_row.addWidget(self.opacity_label)
-        root.addLayout(opacity_row)
+        self.opacity_label = _percent()
+        root.addLayout(_row(_name("Opacity"), self.opacity_slider,
+                            self.opacity_label))
 
-        capture_row = QHBoxLayout()
-        capture_row.setContentsMargins(theme.px(0), theme.px(0),
-                                       theme.px(0), theme.px(0))
-        capture_row.setSpacing(theme.px(8))
-        self.capture_btn = _button("VISIBLE", checkable=True)
-        self.capture_btn.setFixedWidth(theme.px(82))
+        self.capture_hint = _text("Shown in screenshots and streams")
+        self.capture_btn = _button(
+            "VISIBLE", checkable=True,
+            tip="Include the overlay in screenshots and screen shares")
         self.capture_btn.setChecked(True)
-        self.capture_btn.setToolTip(
-            "Include the overlay in screenshots and screen shares")
         self.capture_btn.toggled.connect(self._on_capture)
-        # The sentence is the label now: it already says what the state means,
-        # so the separate SCREENSHOTS caption is gone and the button sits to
-        # its right.
-        self.capture_hint = QLabel("Shown in screenshots and streams")
-        self.capture_hint.setFont(theme.font(8))
-        self.capture_hint.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
-        capture_row.addWidget(self.capture_hint, 1)
-        capture_row.addWidget(self.capture_btn)
-        root.addLayout(capture_row)
-        root.addSpacing(theme.px(8))
+        root.addLayout(_row(self.capture_hint, self.capture_btn, stretch=0))
+        root.addSpacing(theme.px(10))
 
-        # Capture region ----------------------------------------------
-        root.addWidget(_section("Signature capture region"))
-        region_row = QHBoxLayout()
-        region_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        region_row.setSpacing(theme.px(8))
-        self.region_label = QLabel("Not calibrated")
-        self.region_label.setFont(theme.font(9))
-        self.region_label.setStyleSheet(theme.qss("color: rgba(150,166,182,0.95); background: transparent;"))
-        self.region_btn = _button("SELECT")
-        self.region_btn.clicked.connect(self.region_requested.emit)
-        region_row.addWidget(self.region_label, 1)
-        region_row.addWidget(self.region_btn)
-        root.addLayout(region_row)
-        root.addSpacing(theme.px(8))
-
-        # Scanning ----------------------------------------------------
-        root.addWidget(_section("Scanning"))
-        scan_row = QHBoxLayout()
-        scan_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        scan_row.setSpacing(theme.px(8))
-        self.pause_btn = _button("PAUSE", checkable=True)
-        self.debug_btn = _button("SHOW PREVIEW", checkable=True)
-        self.pause_btn.toggled.connect(self._on_pause)
-        self.debug_btn.toggled.connect(self._on_debug)
-        scan_row.addWidget(self.pause_btn, 1)
-        scan_row.addWidget(self.debug_btn, 1)
-        root.addLayout(scan_row)
-
-        # Preview sits with the scanning controls, not under Voice: it belongs
-        # to the scanner and is what SHOW PREVIEW turns on.
-        self.preview = QLabel()
-        self.preview.setFixedHeight(theme.px(78))
-        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.preview.setStyleSheet(theme.qss(
-            "background: rgba(0,0,0,0.35); border: 1px dashed rgba(79,209,224,0.25);"
-            "border-radius: 6px; color: rgba(130,148,166,0.7); font-size: 9px;"))
-        self.preview.setText("Drag a box around the signature, then confirm the digits below")
-        self.preview.hide()
-        root.addWidget(self.preview)
-        root.addSpacing(theme.px(8))
-
-        # Voice -------------------------------------------------------
-        root.addWidget(_section("Voice"))
-        voice_row = QHBoxLayout()
-        voice_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        voice_row.setSpacing(theme.px(8))
-
-        self.voice_btn = _button("ON", checkable=True)
-        self.voice_btn.setFixedWidth(theme.px(52))
-        self.voice_btn.setChecked(True)
-        self.voice_btn.setToolTip("Speak the ore name when a signature locks")
-        self.voice_btn.toggled.connect(self._on_voice)
-
-        self.volume_slider = _slider()
-        self.volume_slider.setValue(80)
-        self.volume_slider.setToolTip("Announcement volume")
-        self.volume_slider.valueChanged.connect(self._on_volume)
-
-        self.volume_label = QLabel("80%")
-        self.volume_label.setFixedWidth(theme.px(34))
-        self.volume_label.setAlignment(
-            Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        self.volume_label.setFont(theme.font(9))
-        self.volume_label.setStyleSheet(theme.qss(
-            "color: rgba(150,166,182,0.95); background: transparent;"))
-
-        voice_row.addWidget(self.voice_btn)
-        voice_row.addWidget(self.volume_slider, 1)
-        voice_row.addWidget(self.volume_label)
-        root.addLayout(voice_row)
-        root.addSpacing(theme.px(8))
-
-        # Signature data ----------------------------------------------
-        root.addWidget(_section("Signature data"))
-        data_row = QHBoxLayout()
-        data_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        data_row.setSpacing(theme.px(8))
-        self.version_label = QLabel("—")
-        self.version_label.setFont(theme.font(9))
-        self.version_label.setStyleSheet(theme.qss("color: rgba(150,166,182,0.95); background: transparent;"))
-        self.reload_btn = _button("RELOAD")
-        self.reload_btn.clicked.connect(self.reload_requested.emit)
-        data_row.addWidget(self.version_label, 1)
-        data_row.addWidget(self.reload_btn)
-        root.addLayout(data_row)
-        root.addSpacing(theme.px(8))
-
-        # Update ------------------------------------------------------
-        # Last on purpose: it is a maintenance action, not something adjusted
-        # mid-session, so it sits below the scan and voice controls.
-        root.addWidget(_section("Update"))
-        update_row = QHBoxLayout()
-        update_row.setContentsMargins(theme.px(0), theme.px(0), theme.px(0), theme.px(0))
-        update_row.setSpacing(theme.px(8))
-        self.update_hint = QLabel(f"Installed {build_label()}")
-        self.update_hint.setFont(theme.font(7))
+    def _build_updates(self, root: QVBoxLayout) -> None:
+        root.addWidget(_section("Updates"))
+        self.update_hint = _text("Look for a newer version on GitHub")
         self.update_hint.setWordWrap(True)
-        self.update_hint.setStyleSheet(theme.qss(
-            "color: rgba(130,148,166,0.9); background: transparent;"))
-        self.update_btn = _button("CHECK")
-        self.update_btn.setFixedWidth(theme.px(82))
-        self.update_btn.setToolTip(
-            "Compare this install with GitHub, then copy the newest files")
+        self.update_btn = _button(
+            "CHECK",
+            tip="Compare this install with GitHub, then copy the newest files")
         self.update_btn.clicked.connect(self._on_update_clicked)
-        update_row.addWidget(self.update_hint, 1)
-        update_row.addWidget(self.update_btn)
-        root.addLayout(update_row)
+        root.addLayout(_row(self.update_hint, self.update_btn, stretch=0))
+        root.addSpacing(theme.px(10))
+
+    def _build_support(self, root: QVBoxLayout) -> None:
+        root.addWidget(_section("Support"))
+        coffee = _text("Like my overlay? Buy me a coffee (or a ship)!")
+        self.btc_copy = _button("COPY BTC",
+                                tip="Copy the Bitcoin donation address")
+        self.btc_copy.clicked.connect(self._copy_btc)
+        root.addLayout(_row(coffee, self.btc_copy, stretch=0))
+        self.btc_label = _text(BTC_ADDRESS, size=7, css=HINT_CSS)
+        self.btc_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        root.addWidget(self.btc_label)
 
     # ------------------------------------------------------------------
     def _on_pause(self, checked: bool) -> None:
@@ -428,14 +358,10 @@ class SettingsPanel(QWidget):
         self.ui_scale_changed.emit(value)
 
     def _refresh_scale_hint(self, value: int) -> None:
-        """Highlight the restart hint while the chosen scale is not active."""
+        """Offer the restart while the chosen size is not the active one."""
         pending = abs(value - round(theme.scale() * 100)) >= 1
-        self.ui_scale_hint.setText(
-            "Restart to apply" if pending else "Applies after restart")
-        self.ui_scale_hint.setStyleSheet(theme.qss(
-            "color: rgba(255,176,32,0.95); background: transparent;"
-            if pending else
-            "color: rgba(130,148,166,0.9); background: transparent;"))
+        self.ui_scale_pending.setVisible(pending)
+        self.adjustSize()
 
     def _on_opacity(self, value: int) -> None:
         value = max(30, min(100, int(value)))
@@ -500,21 +426,20 @@ class SettingsPanel(QWidget):
         self._update_worker = None
 
     def _copy_btc(self) -> None:
-        if not BTC_ADDRESS:
-            return
         QGuiApplication.clipboard().setText(BTC_ADDRESS)
         self.btc_copy.setText("COPIED")
-        QTimer.singleShot(1400, lambda: self.btc_copy.setText("COPY"))
+        QTimer.singleShot(1400, lambda: self.btc_copy.setText("COPY BTC"))
 
     # ------------------------------------------------------------------
     def set_region(self, region: dict | None) -> None:
         if region:
             self.region_label.setText(
-                f"{region['width']} × {region['height']} px  ·  "
-                f"({region['left']}, {region['top']})")
+                f"{region['width']} × {region['height']} px")
+            self.region_label.setToolTip(
+                f"At {region['left']}, {region['top']} on your screen")
             self.region_btn.setText("CHANGE")
         else:
-            self.region_label.setText("Not calibrated")
+            self.region_label.setText("Not set")
             self.region_btn.setText("SELECT")
 
     def set_paused(self, paused: bool) -> None:
@@ -577,7 +502,7 @@ class SettingsPanel(QWidget):
             text or "Speak the ore name when a signature locks")
 
     def set_version(self, version: str, count: int) -> None:
-        self.version_label.setText(f"Game {version}  ·  {count} ores loaded")
+        self.version_label.setText(f"Game {version}  ·  {count} ores")
 
     def set_preview(self, crop) -> None:
         if crop is None or not self.preview.isVisible():

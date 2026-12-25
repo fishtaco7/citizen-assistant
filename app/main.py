@@ -9,6 +9,7 @@ import time
 import traceback
 from collections import deque
 from datetime import datetime
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QRect, Qt, QThread, QTimer, Signal
@@ -51,6 +52,10 @@ from .voice import Voice, spoken_text
 APP_TITLE = "Citizen Assistant"
 ICON_PATH = Path(__file__).resolve().parents[1] / "app.ico"
 
+# Scan interval while the scanner panel and the preview are both hidden. Voice
+# announcements still work; they just take a moment longer.
+RELAXED_SCAN_MS = 400
+
 TOOLS = [
     {"id": "mining", "label": "MINING", "enabled": True,
      "hint": "Read scan signatures and identify the rock"},
@@ -89,7 +94,7 @@ class ScanThread(QThread):
         self._min_value = int(cfg["min_value"])
         self._max_value = int(cfg["max_value"])
         self._tolerance = float(cfg["tolerance"])
-        self._min_value = int(cfg["min_value"])
+        self._relaxed = False
         self._last_hash: int | None = None
         self._last_payload: tuple | None = None
 
@@ -104,6 +109,10 @@ class ScanThread(QThread):
 
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = enabled
+
+    def set_relaxed(self, relaxed: bool) -> None:
+        """Read less often while nothing on screen shows the result."""
+        self._relaxed = relaxed
 
     def stop(self) -> None:
         self._stop = True
@@ -153,7 +162,9 @@ class ScanThread(QThread):
                     except Exception as exc:  # keep the loop alive
                         self.failed.emit(str(exc))
                 elapsed = (time.perf_counter() - started) * 1000.0
-                self.msleep(max(25, int(self._interval - elapsed)))
+                interval = (max(self._interval, RELAXED_SCAN_MS)
+                            if self._relaxed else self._interval)
+                self.msleep(max(25, int(interval - elapsed)))
         finally:
             if grabber is not None:
                 grabber.close()
@@ -446,6 +457,17 @@ class OverlayApp(QObject):
         self.refinery_event.connect(self._on_refinery_event)
         self._refinery_popups: set[RefineryPopup] = set()
 
+        # Every tool window by id. The order decides which one the nav bar
+        # highlights when several are open.
+        self.tools = {
+            "hauling": self.hauling, "uex": self.uex,
+            "inventory": self.inventory, "combat": self.combat_panel,
+            "blueprints": self.blueprints, "notes": self.notes,
+            "orefinder": self.orefinder, "mining": self.panel,
+        }
+        self._windows = (self.nav, self.settings, self.blueprint_toast,
+                         *self.tools.values())
+
         self._build_tray()
         self._wire()
         self.app.aboutToQuit.connect(self.hauling.shutdown)
@@ -468,17 +490,11 @@ class OverlayApp(QObject):
 
     # ------------------------------------------------------------------
     def _wire(self) -> None:
-        self.nav.tool_requested.connect(self._on_tool)
+        self.nav.tool_requested.connect(self._toggle_tool)
         self.nav.close_requested.connect(self._hide_all)
         self.nav.settings_requested.connect(self._toggle_settings)
-        self.panel.close_requested.connect(self._on_panel_close)
-        self.orefinder.close_requested.connect(self._on_orefinder_close)
-        self.hauling.close_requested.connect(self._on_hauling_close)
-        self.inventory.close_requested.connect(self._on_inventory_close)
-        self.combat_panel.close_requested.connect(self._on_combat_close)
-        self.uex.close_requested.connect(self._on_uex_close)
-        self.notes.close_requested.connect(self._on_notes_close)
-        self.blueprints.close_requested.connect(self._on_blueprints_close)
+        for tool_id, widget in self.tools.items():
+            widget.close_requested.connect(partial(self._close_tool, tool_id))
         self.blueprint_unlocked_signal.connect(self._on_blueprint_unlocked)
         self.combat_event.connect(
             self.combat_panel.add_event,
@@ -505,15 +521,16 @@ class OverlayApp(QObject):
         menu.addAction(self.act_show)
 
         act_panel = QAction("Mining scanner", self)
-        act_panel.triggered.connect(lambda: self._toggle_panel("mining"))
+        act_panel.triggered.connect(lambda: self._toggle_tool("mining"))
         menu.addAction(act_panel)
 
         act_inventory = QAction("Inventory notes", self)
-        act_inventory.triggered.connect(self._toggle_inventory)
+        act_inventory.triggered.connect(
+            lambda: self._toggle_tool("inventory"))
         menu.addAction(act_inventory)
 
         act_combat = QAction("Combat feed", self)
-        act_combat.triggered.connect(self._toggle_combat)
+        act_combat.triggered.connect(lambda: self._toggle_tool("combat"))
         menu.addAction(act_combat)
 
         act_blueprints = QAction("Import blueprint history...", self)
@@ -534,6 +551,10 @@ class OverlayApp(QObject):
         menu.addAction(act_folder)
 
         menu.addSeparator()
+        act_restart = QAction("Restart", self)
+        act_restart.triggered.connect(self.restart)
+        menu.addAction(act_restart)
+
         act_quit = QAction("Quit", self)
         act_quit.triggered.connect(self.quit)
         menu.addAction(act_quit)
@@ -557,12 +578,6 @@ class OverlayApp(QObject):
         if self.cfg["nav_visible"] or self.demo:
             self.nav.slide_in()
 
-        pos = self.cfg["mining_panel_pos"]
-        if isinstance(pos, list) and len(pos) == 2:
-            self.panel.move(int(pos[0]), int(pos[1]))
-        else:
-            self.panel.place_default()
-
         has_region = is_region_valid(self.cfg["region"])
         self.settings.set_region(self.cfg["region"] if has_region else None)
         self.settings.set_version(self.data.version, len(self.data.ores))
@@ -578,57 +593,15 @@ class OverlayApp(QObject):
         self.settings.set_voice_hint(
             "" if self.voice.available else "No speech engine available")
 
-        ore_pos = self.cfg.get("orefinder_pos")
-        if isinstance(ore_pos, list) and len(ore_pos) == 2:
-            self.orefinder.move(int(ore_pos[0]), int(ore_pos[1]))
-
+        # The scanner goes first: the other panels line up next to it when they
+        # have no saved position.
+        self._restore_position("mining")
         self.panel.show()
-        if not isinstance(ore_pos, list):
-            self.orefinder.place_default(self.panel)
-
-        hauling_pos = self.cfg.get("hauling_pos")
-        if isinstance(hauling_pos, list) and len(hauling_pos) == 2:
-            self.hauling.move(int(hauling_pos[0]), int(hauling_pos[1]))
-        else:
-            self.hauling.place_default(self.panel)
+        for tool_id in self.tools:
+            if tool_id != "mining":
+                self._restore_position(tool_id, self.panel)
         self.hauling.set_preferences(int(self.cfg["hauling_cargo"]),
                                      int(self.cfg["hauling_commodity"]))
-
-        inventory_pos = self.cfg.get("inventory_pos")
-        if isinstance(inventory_pos, list) and len(inventory_pos) == 2:
-            self.inventory.move(int(inventory_pos[0]), int(inventory_pos[1]))
-        else:
-            self.inventory.place_default(self.panel)
-
-        combat_pos = self.cfg.get("combat_pos")
-        if isinstance(combat_pos, list) and len(combat_pos) == 2:
-            self.combat_panel.move(int(combat_pos[0]), int(combat_pos[1]))
-        else:
-            self.combat_panel.place_default(self.panel)
-        # A saved position can belong to a monitor that is no longer attached,
-        # which made COMBAT look like it opened nothing. Pull it back on screen.
-        self.combat_panel.clamp_to_screen()
-
-        uex_pos = self.cfg.get("uex_pos")
-        if isinstance(uex_pos, list) and len(uex_pos) == 2:
-            self.uex.move(int(uex_pos[0]), int(uex_pos[1]))
-        else:
-            self.uex.place_default(self.panel)
-        self.uex.clamp_to_screen()
-
-        notes_pos = self.cfg.get("notes_pos")
-        if isinstance(notes_pos, list) and len(notes_pos) == 2:
-            self.notes.move(int(notes_pos[0]), int(notes_pos[1]))
-        else:
-            self.notes.place_default(self.panel)
-        self.notes.clamp_to_screen()
-
-        blueprints_pos = self.cfg.get("blueprints_pos")
-        if isinstance(blueprints_pos, list) and len(blueprints_pos) == 2:
-            self.blueprints.move(int(blueprints_pos[0]), int(blueprints_pos[1]))
-        else:
-            self.blueprints.place_default(self.panel)
-        self.blueprints.clamp_to_screen()
 
         # Reopen whatever was on screen last time. A UI-scale restart used to
         # come back with every panel closed, which made the restart feel like a
@@ -668,6 +641,23 @@ class OverlayApp(QObject):
         elif self.demo:
             self.panel.set_scan_idle("Demo mode")
 
+    @staticmethod
+    def _position_key(tool_id: str) -> str:
+        return "mining_panel_pos" if tool_id == "mining" else f"{tool_id}_pos"
+
+    def _restore_position(self, tool_id: str, anchor=None) -> None:
+        widget = self.tools[tool_id]
+        pos = self.cfg.get(self._position_key(tool_id))
+        if isinstance(pos, list) and len(pos) == 2:
+            widget.move(int(pos[0]), int(pos[1]))
+        elif anchor is None:
+            widget.place_default()
+        else:
+            widget.place_default(anchor)
+        # A saved position can belong to a monitor that is no longer attached,
+        # which made a panel look like it opened nothing.
+        widget.clamp_to_screen()
+
     def _apply_window_tweaks(self) -> None:
         for widget in (self.nav, self.panel, self.settings, self.orefinder,
                        self.blueprint_toast, self.combat_panel):
@@ -693,10 +683,7 @@ class OverlayApp(QObject):
 
     def _apply_capture_visibility(self) -> None:
         show = self._capture_visible()
-        for widget in (self.nav, self.panel, self.settings, self.orefinder,
-                       self.hauling, self.inventory, self.uex, self.notes,
-                       self.blueprints, self.blueprint_toast,
-                       self.combat_panel):
+        for widget in self._windows:
             try:
                 if show:
                     win32.allow_capture(widget)
@@ -715,10 +702,7 @@ class OverlayApp(QObject):
         self._apply_capture_visibility()
 
     def _assert_topmost(self) -> None:
-        for widget in (self.nav, self.panel, self.orefinder, self.hauling,
-                       self.settings, self.inventory, self.uex, self.notes,
-                       self.blueprints, self.blueprint_toast,
-                       self.combat_panel):
+        for widget in self._windows:
             if not widget.isVisible():
                 continue
             try:
@@ -740,70 +724,54 @@ class OverlayApp(QObject):
     def _hide_all(self) -> None:
         if self.nav.shown:
             self.nav.slide_out()
-        self.panel.hide()
         self.settings.hide()
-        self.orefinder.hide()
-        self.hauling.hide()
-        self.inventory.hide()
-        self.uex.hide()
-        self.notes.hide()
-        self.blueprints.hide()
         self.blueprint_toast.hide()
-        self.combat_panel.hide()
+        for widget in self.tools.values():
+            widget.hide()
         self.nav.set_active(None)
 
-    def _on_tool(self, tool_id: str) -> None:
-        if tool_id == "mining":
-            self._toggle_panel("mining")
-        elif tool_id == "orefinder":
-            self._toggle_orefinder()
+    def _toggle_tool(self, tool_id: str) -> None:
+        widget = self.tools.get(tool_id)
+        if widget is None:
+            return
+        if widget.isVisible():
+            self._close_tool(tool_id)
+            return
+
+        widget.clamp_to_screen()
+        if tool_id == "inventory":
+            widget.focus_first()          # shows the panel, ready to type
+        else:
+            widget.show()
+            widget.raise_()
+        self.nav.set_active(tool_id)
+        self._assert_topmost()
+
+        if tool_id == "orefinder":
+            if self._last_match_name:
+                widget.focus_ore(self._last_match_name)
+            widget.refresh_if_stale()
         elif tool_id == "hauling":
-            self._toggle_hauling()
-        elif tool_id == "inventory":
-            self._toggle_inventory()
-        elif tool_id == "uex":
-            self._toggle_uex()
-        elif tool_id == "notes":
-            self._toggle_notes()
-        elif tool_id == "blueprints":
-            self._toggle_blueprints()
+            widget.refresh_if_stale()
         elif tool_id == "combat":
-            self._toggle_combat()
+            widget.scroll.verticalScrollBar().setValue(0)
+
+    def _close_tool(self, tool_id: str) -> None:
+        self.tools[tool_id].hide()
+        self._sync_nav_active()
 
     def open_tool(self, tool_id: str) -> None:
         """Open a tool by id unless it is already visible."""
-        if tool_id == "mining" and not self.panel.isVisible():
-            self._toggle_panel("mining")
-        elif tool_id == "orefinder" and not self.orefinder.isVisible():
-            self._toggle_orefinder()
-        elif tool_id == "hauling" and not self.hauling.isVisible():
-            self._toggle_hauling()
-        elif tool_id == "inventory" and not self.inventory.isVisible():
-            self._toggle_inventory()
-        elif tool_id == "uex" and not self.uex.isVisible():
-            self._toggle_uex()
-        elif tool_id == "notes" and not self.notes.isVisible():
-            self._toggle_notes()
-        elif tool_id == "blueprints" and not self.blueprints.isVisible():
-            self._toggle_blueprints()
-        elif tool_id == "combat" and not self.combat_panel.isVisible():
-            self._toggle_combat()
-        elif tool_id == "settings" and not self.settings.isVisible():
-            self._toggle_settings()
+        if tool_id == "settings":
+            if not self.settings.isVisible():
+                self._toggle_settings()
+        elif tool_id in self.tools and not self.tools[tool_id].isVisible():
+            self._toggle_tool(tool_id)
 
     def _sync_nav_active(self) -> None:
-        for tool_id, widget in (("hauling", self.hauling),
-                                ("uex", self.uex),
-                                ("inventory", self.inventory),
-                                ("combat", self.combat_panel),
-                                ("blueprints", self.blueprints),
-                                ("notes", self.notes),
-                                ("orefinder", self.orefinder),
-                                ("mining", self.panel)):
-            if widget.isVisible():
-                self.nav.set_active(tool_id)
-                return
-        self.nav.set_active(None)
+        self.nav.set_active(next(
+            (tool_id for tool_id, widget in self.tools.items()
+             if widget.isVisible()), None))
 
     def _on_combat_event(self, event) -> None:
         """Forward tracker payloads without creating or touching a window."""
@@ -821,8 +789,7 @@ class OverlayApp(QObject):
         if not bool(self.cfg.get("close_scanner_on_seat_exit", True)):
             return
         if self.panel.isVisible():
-            self.panel.hide()
-            self._sync_nav_active()
+            self._close_tool("mining")
 
     def _on_refinery_event(self, event) -> None:
         """Show a closeable card when a work order finishes."""
@@ -911,126 +878,6 @@ class OverlayApp(QObject):
         self.tray.setToolTip(APP_TITLE)
         self._history_worker = None
 
-    def _toggle_panel(self, tool_id: str) -> None:
-        if tool_id != "mining":
-            return
-        if self.panel.isVisible():
-            self.panel.hide()
-            self._sync_nav_active()
-        else:
-            self.panel.show()
-            self.panel.raise_()
-            self.nav.set_active("mining")
-            self._assert_topmost()
-
-    def _toggle_orefinder(self) -> None:
-        if self.orefinder.isVisible():
-            self.orefinder.hide()
-            self._sync_nav_active()
-            return
-
-        self.orefinder.show()
-        self.orefinder.raise_()
-        self.nav.set_active("orefinder")
-        self._assert_topmost()
-
-        if self._last_match_name:
-            self.orefinder.focus_ore(self._last_match_name)
-        self.orefinder.refresh_if_stale()
-
-    def _on_orefinder_close(self) -> None:
-        self.orefinder.hide()
-        self._sync_nav_active()
-
-    def _toggle_hauling(self) -> None:
-        if self.hauling.isVisible():
-            self.hauling.hide()
-            self._sync_nav_active()
-            return
-        self.hauling.show()
-        self.hauling.raise_()
-        self.nav.set_active("hauling")
-        self._assert_topmost()
-        self.hauling.refresh_if_stale()
-
-    def _on_hauling_close(self) -> None:
-        self.hauling.hide()
-        self._sync_nav_active()
-
-    def _toggle_inventory(self) -> None:
-        if self.inventory.isVisible():
-            self.inventory.hide()
-            self._sync_nav_active()
-            return
-        self.inventory.focus_first()
-        self.nav.set_active("inventory")
-        self._assert_topmost()
-
-    def _on_inventory_close(self) -> None:
-        self.inventory.hide()
-        self._sync_nav_active()
-
-    def _toggle_uex(self) -> None:
-        if self.uex.isVisible():
-            self.uex.hide()
-            self._sync_nav_active()
-            return
-        self.uex.clamp_to_screen()
-        self.uex.show()
-        self.uex.raise_()
-        self.nav.set_active("uex")
-        self._assert_topmost()
-
-    def _on_uex_close(self) -> None:
-        self.uex.hide()
-        self._sync_nav_active()
-
-    def _toggle_notes(self) -> None:
-        if self.notes.isVisible():
-            self.notes.hide()
-            self._sync_nav_active()
-            return
-        self.notes.clamp_to_screen()
-        self.notes.show()
-        self.notes.raise_()
-        self.nav.set_active("notes")
-        self._assert_topmost()
-
-    def _on_notes_close(self) -> None:
-        self.notes.hide()
-        self._sync_nav_active()
-
-    def _toggle_blueprints(self) -> None:
-        if self.blueprints.isVisible():
-            self.blueprints.hide()
-            self._sync_nav_active()
-            return
-        self.blueprints.clamp_to_screen()
-        self.blueprints.show()
-        self.blueprints.raise_()
-        self.nav.set_active("blueprints")
-        self._assert_topmost()
-
-    def _on_blueprints_close(self) -> None:
-        self.blueprints.hide()
-        self._sync_nav_active()
-
-    def _toggle_combat(self) -> None:
-        if self.combat_panel.isVisible():
-            self.combat_panel.hide()
-            self._sync_nav_active()
-            return
-        self.combat_panel.clamp_to_screen()
-        self.combat_panel.show()
-        self.combat_panel.raise_()
-        self.combat_panel.scroll.verticalScrollBar().setValue(0)
-        self.nav.set_active("combat")
-        self._assert_topmost()
-
-    def _on_combat_close(self) -> None:
-        self.combat_panel.hide()
-        self._sync_nav_active()
-
     def _toggle_settings(self) -> None:
         if self.settings.isVisible():
             self.settings.hide()
@@ -1041,10 +888,6 @@ class OverlayApp(QObject):
         self._assert_topmost()
         if self._last_res is not None:
             self.settings.set_preview(self._last_res.crop)
-
-    def _on_panel_close(self) -> None:
-        self.panel.hide()
-        self._sync_nav_active()
 
     def _on_pause(self, paused: bool) -> None:
         self._paused = paused
@@ -1109,8 +952,7 @@ class OverlayApp(QObject):
         level = self._opacity_level()
         # Keep the nav bar and settings window fully visible while adjusting
         # the content panels.
-        for widget in (self.panel, self.orefinder, self.hauling,
-                       self.inventory, self.combat_panel):
+        for widget in self.tools.values():
             try:
                 widget.setWindowOpacity(level)
             except Exception:
@@ -1239,6 +1081,8 @@ class OverlayApp(QObject):
         self.panel.set_scan_idle(f"Capture error: {message}")
 
     def _check_freshness(self) -> None:
+        self.scan.set_relaxed(not (self.panel.isVisible()
+                                   or self.settings.preview.isVisible()))
         if self._paused:
             return
         if self._last_value is None:
@@ -1272,28 +1116,12 @@ class OverlayApp(QObject):
     # ------------------------------------------------------------------
     def _save_state(self) -> None:
         try:
-            self.cfg["mining_panel_pos"] = [self.panel.x(), self.panel.y()]
-            self.cfg["orefinder_pos"] = [self.orefinder.x(), self.orefinder.y()]
-            self.cfg["hauling_pos"] = [self.hauling.x(), self.hauling.y()]
-            self.cfg["inventory_pos"] = [self.inventory.x(), self.inventory.y()]
-            self.cfg["combat_pos"] = [self.combat_panel.x(),
-                                      self.combat_panel.y()]
-            self.cfg["uex_pos"] = [self.uex.x(), self.uex.y()]
-            self.cfg["notes_pos"] = [self.notes.x(), self.notes.y()]
-            self.cfg["blueprints_pos"] = [self.blueprints.x(),
-                                          self.blueprints.y()]
+            for tool_id, widget in self.tools.items():
+                self.cfg[self._position_key(tool_id)] = [widget.x(), widget.y()]
             self.cfg["open_tools"] = [
-                tool_id for tool_id, widget in (
-                    ("mining", self.panel),
-                    ("orefinder", self.orefinder),
-                    ("hauling", self.hauling),
-                    ("uex", self.uex),
-                    ("inventory", self.inventory),
-                    ("combat", self.combat_panel),
-                    ("blueprints", self.blueprints),
-                    ("notes", self.notes),
-                    ("settings", self.settings),
-                ) if widget.isVisible()]
+                tool_id for tool_id, widget in (*self.tools.items(),
+                                                ("settings", self.settings))
+                if widget.isVisible()]
             self.cfg["hauling_cargo"] = self.hauling.capacity()
             self.cfg["hauling_commodity"] = self.hauling.current_commodity()
             self.cfg["nav_visible"] = self.nav.shown
@@ -1349,6 +1177,9 @@ class OverlayApp(QObject):
 
     def quit(self) -> None:
         self._save_state()
+        # These look at the windows, which are about to be deleted.
+        self._freshness.stop()
+        self._topmost.stop()
         self.combat.close()
         self.blueprint_tracker.close()
         self.scan.stop()
@@ -1369,9 +1200,7 @@ class OverlayApp(QObject):
         second time in its exit handlers, which on Windows shows up as an
         intermittent access violation (0xC0000005) after a clean quit.
         """
-        widgets = (self.nav, self.panel, self.settings, self.orefinder,
-                   self.hauling, self.inventory, self.combat_panel)
-        for widget in widgets:
+        for widget in self._windows:
             try:
                 widget.hide()
                 widget.deleteLater()

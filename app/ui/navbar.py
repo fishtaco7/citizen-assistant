@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import (QAbstractAnimation, QEasingCurve, QPoint,
-                            QPropertyAnimation, QRectF, QSize, Qt, Signal)
+                            QPropertyAnimation, QRectF, Qt, Signal)
 from PySide6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QLabel, QPushButton, QSizePolicy,
                                QVBoxLayout, QWidget)

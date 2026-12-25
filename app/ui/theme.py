@@ -16,7 +16,7 @@ from __future__ import annotations
 import re
 import sys
 
-from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtCore import QPointF, QRectF
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 
 IS_MAC = sys.platform == "darwin"

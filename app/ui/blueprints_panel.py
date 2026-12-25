@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel,
                                QStackedWidget, QVBoxLayout, QWidget)
 
 from . import theme
+from .clear_button import add_clear_button
 from .. import blueprint_calc
 from ..blueprint_crafting import CraftingData
 from ..blueprint_sets import BlueprintSets
@@ -260,6 +261,7 @@ class BlueprintsPanel(QWidget):
         palette.setColor(QPalette.ColorRole.PlaceholderText, QColor(120, 137, 155))
         self.search.setPalette(palette)
         self.search.textChanged.connect(self._on_query)
+        add_clear_button(self.search)
         layout.addWidget(self.search)
 
         self.scroll = _scroll_area()

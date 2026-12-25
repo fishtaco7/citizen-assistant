@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QButtonGroup, QComboBox, QCompleter, QFrame,
 from ..inventory import InventoryNote, InventoryStore
 from ..stations import clean_terminal_name, station_names
 from . import theme
+from .clear_button import add_clear_button
 
 WIDTH = 476
 HEIGHT = 630
@@ -97,7 +98,6 @@ class _StationCombo(QComboBox):
         line.setPlaceholderText("Search a station…")
         line.setStyleSheet(theme.qss("background: transparent; border: none;"
                            "color: #e8f0f8; padding: 0 2px;"))
-        line.setTextMargins(0, 0, 18, 0)
         palette = line.palette()
         palette.setColor(QPalette.ColorRole.Text, QColor(232, 240, 248))
         palette.setColor(QPalette.ColorRole.PlaceholderText,
@@ -119,6 +119,11 @@ class _StationCombo(QComboBox):
             }
         """))
         self.setCompleter(completer)
+        add_clear_button(line, self.clear_choice)
+
+    def clear_choice(self) -> None:
+        self.setCurrentIndex(-1)
+        self.clearEditText()
 
     def paintEvent(self, event):  # noqa: N802
         super().paintEvent(event)
@@ -407,6 +412,7 @@ class InventoryPanel(QWidget):
         self.search = _line_edit("Search item, location or note…", 120)
         self.search.setFixedHeight(theme.px(26))
         self.search.textChanged.connect(self._rebuild_list)
+        add_clear_button(self.search)
         tools.addWidget(self.search, 1)
 
         self._sort_group = QButtonGroup(self)

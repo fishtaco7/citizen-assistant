@@ -11,6 +11,7 @@ reads 4-5 digit signatures reliably.
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 
 import cv2
@@ -28,6 +29,34 @@ _TOKEN = re.compile(r"[0-9][0-9\s.,'’]*")
 
 REC_HEIGHT = 48
 MAX_REC_WIDTH = 640
+
+
+@contextmanager
+def _single_threaded():
+    """Make RapidOCR load its model with one worker thread.
+
+    The strip is tiny, so extra threads do not make it faster, but by default
+    one spins on every CPU core and takes time away from the game. The library
+    has no option for this, so its session options are wrapped while loading.
+    """
+    try:
+        from rapidocr_onnxruntime import utils
+        original = utils.SessionOptions
+    except (ImportError, AttributeError):
+        yield            # another library version: keep its defaults
+        return
+
+    def options():
+        opts = original()
+        opts.intra_op_num_threads = 1
+        opts.inter_op_num_threads = 1
+        return opts
+
+    utils.SessionOptions = options
+    try:
+        yield
+    finally:
+        utils.SessionOptions = original
 
 
 @dataclass
@@ -55,7 +84,9 @@ class SignatureOCR:
         if self._engine is None:
             from rapidocr_onnxruntime import RapidOCR
             # Recognition only: no text detection, no angle classifier.
-            self._engine = RapidOCR(use_text_det=False, use_angle_cls=False)
+            with _single_threaded():
+                self._engine = RapidOCR(use_text_det=False,
+                                        use_angle_cls=False)
         return self._engine
 
     # ------------------------------------------------------------------

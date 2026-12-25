@@ -1084,28 +1084,20 @@ application shortcuts while you type.
 
 `⚙` on the nav bar opens:
 
-- **SUPPORT** — "Like my overlay? Buy me a coffee (or a ship)!" with a BTC
-  address and copy button.
-- **APPEARANCE** — UI scale (75–150% in 5% steps) and opacity slider
-  (30–100%) for the content panels (mining, ore finder, HAULING, UEX, INVENTORY,
-  COMBAT and NOTES); the nav bar and settings window stay fully visible while you
-  adjust opacity. The **VISIBLE/HIDDEN** button beside *Shown in screenshots and
-  streams* controls whether the windows appear in screenshots, OBS and screen
-  shares (stored as `capture_exclude`).
-  The scale is applied by the overlay itself (`app/ui/theme.py`) rather than by
-  Qt's `QT_SCALE_FACTOR`, because that variable only changes widget geometry on
-  Windows/Linux — on macOS it was ignored, which is why the slider used to do
-  nothing there. Widgets are built once, so a new scale needs a fresh process:
-  the hint under the slider turns amber and the **RESTART** button relaunches the
-  overlay in place (positions and settings are saved first). At the default 100%
-  nothing is scaled and the layout is pixel-identical to earlier builds.
-- **Signature capture region** — re-calibrate.
-- **PAUSE / RESUME** — stop OCR without closing anything.
-- **SHOW PREVIEW** — show the raw pixels being read; useful for checking the box.
-- **VOICE** — enable/disable spoken announcements and set their volume (see *Voice* above).
-- **RELOAD** — re-read `app/data/signatures.json` without restarting.
-- **UPDATE** — last section in the window: the installed build and a **CHECK**
-  button. Checking reads `app/version.py` from GitHub and compares it with this
+- **SCANNER** — **Scan box** sets the area to read, **Ore data → RELOAD**
+  re-reads `app/data/signatures.json`, **PAUSE / RESUME** stops reading without
+  closing anything, and **SHOW PREVIEW** shows the raw pixels being read.
+- **VOICE** — announcement volume and an ON/OFF button (see *Voice* above).
+- **APPEARANCE** — overlay size (75–150%) and opacity (30–100%). Opacity covers
+  every tool panel; the nav bar and settings window stay solid. The
+  **VISIBLE/HIDDEN** button controls whether the windows appear in screenshots,
+  OBS and screen shares (stored as `capture_exclude`).
+  A new size needs a fresh process because widgets are built once, so a
+  **RESTART** button appears under the slider until it is applied. The tray menu
+  can restart the overlay at any time. The scale is applied by the overlay
+  itself (`app/ui/theme.py`), since Qt's `QT_SCALE_FACTOR` does nothing on macOS.
+- **SUPPORT** — a BTC address and copy button, at the bottom.
+- **UPDATES** — a **CHECK** button; the installed build is in the title row. Checking reads `app/version.py` from GitHub and compares it with this
   copy; when something newer exists the button becomes **UPDATE**, which
   downloads the `main` branch archive and copies `app/`, `tools/`, the launchers
   and the requirements over this folder, then restarts the overlay. Settings,
